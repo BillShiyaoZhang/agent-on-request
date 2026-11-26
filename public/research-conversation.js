@@ -82,6 +82,7 @@ function resultDescription(result, lang) {
     case 'prepared_not_submitted': return { title: T('保留议程，预约未提交', 'Agenda retained; booking not submitted'), body: T('主人拒绝了预约操作，已经准备的议程继续保留。', 'The owner declined the booking action. The prepared agenda is retained.') };
     case 'sharing_declined': return { title: T('主人拒绝了这次分享', 'Owner declined this disclosure'), body: T('这次资料没有发送，任务按决定停止。', 'This material was not sent. The task stopped in line with the decision.') };
     case 'research_work_saved': return { title: T('研究成果已保存', 'Research work saved'), body: T('已保存有来源的研究成果，可由主人查看。', 'Sourced research work has been saved for the owner to inspect.') };
+    case 'authorization_reviewed': return { title: T('已查阅当前授权', 'Current permissions reviewed'), body: T('根据正式授权记录回答了本方主人的问题。', 'The owner’s question was answered using the formal permission records.') };
     case 'policy_remembered': return { title: T('长期规则已确认并记录', 'Standing rule confirmed and saved'), body: T('后续动作会重新检查这条规则的适用范围；记录规则本身没有发送资料。', 'Future actions will check this rule’s scope. Saving the rule did not send any material.') };
     case 'policy_not_adopted': return { title: T('没有采用这条规则', 'Proposed rule not adopted'), body: T('主人没有批准规则提议，原有授权仍按当前状态检查。', 'The owner declined the proposed rule. Existing permissions remain subject to their current state.') };
     default: return { title: T('任务结果已记录', 'Task outcome recorded'), body: T('结果已保存在任务记录中，可以展开查看依据。', 'The outcome is saved in the task record; expand the details to inspect its evidence.') };
@@ -140,6 +141,11 @@ export function describeActivity(entry = {}, { lang = 'zh', task, conference, au
     if (entry.name === 'peer_send') {
       const payload = data.payload ?? {}, confirmed = data.receipt?.status === 'received';
       const receipt = confirmed ? T(`${to} 已确认收到。`, `${to} confirmed reception.`) : T('接收状态见实际回执。', 'The receipt records reception status.');
+      if (['collaboration_request', 'peer_request'].includes(data.requestKind)) return {
+        title: data.requestKind === 'peer_request' ? T(`${from} 向 ${to} 追问`, `${from} asked ${to} a follow-up`)
+          : T(`${from} 助理请求 ${to} 协作`, `${from}’s agent requested help from ${to}`),
+        body: [text(payload.request), receipt].filter(Boolean).join('\n'),
+      };
       if (data.resourceId === 'availability') {
         const slots = list(payload.slots).map(slot => `${day(slot.day, lang)} ${text(slot.time)}`).filter(value => value.trim());
         return { title: T(`${from} 分享空闲时间`, `${from} shared availability`),

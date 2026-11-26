@@ -1,19 +1,116 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, verify } from 'node:crypto';
 import { ResearchEngine } from '../src/research-engine.mjs';
+import { canonical } from '../src/runtime-helpers.mjs';
 
-async function fixture(t) {
+async function fixture(t, input = {}) {
   const engine = await new ResearchEngine({ persist: false,
     nativeClient: { run: async () => ({ status: 'completed' }) } }).init();
   t.after(() => engine.close());
   const created = await engine.create();
-  const state = await engine.start(created.workspaceId, { type: 'select_presentation', mode: 'native' });
+  const state = await engine.start(created.workspaceId, { type: 'select_presentation', mode: 'native', ...input });
   await Promise.allSettled([...engine.running]);
   const w = engine.get(created.workspaceId), task = w.tasks.at(-1);
   const call = (role, name, args = {}) => engine.tool(w.id, task.id, role, name, args);
   return { engine, w, task, state, call };
 }
+
+const openGeneral = t => fixture(t, { type: 'general', command: 'Compare how we might measure research quality.',
+  origin: { kind: 'agent', role: 'Alice', requestId: 'scoped-test' } });
+
+async function approve(t, role, resourceId, fields) {
+  const { engine, w, call } = t;
+  const request = await call(role, 'authorization_request', { resourceId, fields });
+  assert.equal(request.status, 'pending');
+  await engine.decide(w.id, role, request.id, { decision: 'allow', fields,
+    expectedRevision: request.revision, expectedPayloadHash: request.payloadHash });
+}
+
+async function authorizedOpening(fixture) {
+  const { call } = fixture;
+  const draft = await call('Alice', 'artifact_prepare', { kind: 'brief', title: 'Request draft', fields: { request: 'Compare methods.' } });
+  await approve(fixture, 'Alice', draft.id, ['request']);
+  return call('Alice', 'peer_request', { resourceId: draft.id });
+}
+
+test('a goal-specific peer follow-up delivers one authorized request field with an agent origin and actual signed receipt', async t => {
+  const fixture = await openGeneral(t);
+  const { engine, call, task, w } = fixture;
+  const opener = await authorizedOpening(fixture);
+  assert.equal(task.initialRequestId, opener.operationId);
+  const draft = await call('Bob', 'artifact_prepare', { kind: 'brief', title: 'Clarification',
+    fields: { request: 'What type of evidence would your owner find most useful?', notes: 'PRIVATE-NOTES' } });
+  await assert.rejects(call('Bob', 'peer_request', { resourceId: draft.id, text: 'Bypass the draft.' }), { code: 'PEER_REQUEST' });
+  await assert.rejects(call('Bob', 'peer_request', { resourceId: draft.id }), { code: 'AUTHORIZATION_REQUIRED' });
+  await assert.rejects(call('Alice', 'peer_request', { resourceId: draft.id }), { code: 'RESEARCH_COLLABORATION_DRAFT' });
+  assert.equal(w.messages.length, 1);
+  await approve(fixture, 'Bob', draft.id, ['request']);
+  const delivered = await call('Bob', 'peer_request', { resourceId: draft.id });
+  const { receipt, signature, ...envelope } = w.messages.find(message => message.id === delivered.operationId);
+  const { signature: receiptSignature, ...acknowledgment } = receipt;
+  assert.equal(envelope.requestKind, 'peer_request');
+  assert.equal(envelope.source, 'agent');
+  assert.deepEqual(envelope.payload, { request: draft.fields.request });
+  assert(verify(null, Buffer.from(canonical(envelope)), w.keys.Bob.public, Buffer.from(signature, 'base64')));
+  assert(verify(null, Buffer.from(canonical(acknowledgment)), w.keys.Alice.public, Buffer.from(receiptSignature, 'base64')));
+  const recipientState = await call('Alice', 'task_status');
+  assert.equal(recipientState.requests[0].messageId, delivered.operationId);
+  assert.equal(recipientState.requests[0].kind, 'peer_request');
+  assert(!JSON.stringify(recipientState).includes('PRIVATE-NOTES'));
+  assert.deepEqual(await call('Bob', 'peer_request', { resourceId: draft.id }), delivered);
+  assert.equal(w.messages.length, 2);
+  await assert.rejects(call('Alice', 'task_checkpoint', { status: 'complete', summary: 'Only a follow-up question has arrived.' }),
+    { code: 'RESEARCH_RESULT_EVIDENCE' });
+  assert.equal(task.result, null);
+  const reply = await call('Bob', 'peer_send', { resourceId: 'bob:public-intro' });
+  const approval = await call('Bob', 'authorization_request', { resourceId: 'bob:research-brief', fields: ['summary'] });
+  assert.equal(approval.status, 'pending');
+  await assert.rejects(call('Alice', 'task_checkpoint', { status: 'complete' }), { code: 'RESEARCH_OWNER_REQUIRED' });
+  await engine.decide(w.id, 'Bob', approval.id, { decision: 'deny', expectedRevision: approval.revision, expectedPayloadHash: approval.payloadHash });
+  await call('Alice', 'task_checkpoint', { status: 'complete', summary: 'Received a response backed by the shared material.' });
+  assert.equal(task.result.outcome, 'collaboration_completed');
+  assert(task.result.receipts.includes(reply.operationId));
+});
+
+test('selected ontology modules stay private until their exact version is authorized and delivered for this task', async t => {
+  const fixture = await openGeneral(t);
+  const { call, w } = fixture;
+  await authorizedOpening(fixture);
+  const index = await call('Alice', 'ontology_describe');
+  assert.deepEqual(index.modules, []);
+  assert(index.moduleIndex.some(module => module.id === 'alice:research'));
+  assert(index.moduleIndex.every(module => module.id.startsWith('alice:')));
+  const subset = await call('Alice', 'ontology_describe', { moduleIds: ['alice:research'] });
+  assert(subset.modules.some(module => module.id === 'alice:research'));
+  const ids = subset.modules.map(module => module.id);
+  assert(subset.modules.every(module => module.dependencies.every(id => ids.includes(id))));
+  assert(!(await call('Alice', 'task_status')).sourceResources.some(resource => resource.id === 'selected-ontology'));
+  await assert.rejects(call('Bob', 'ontology_describe', { moduleIds: ['alice:research'], selectForSharing: true }), { code: 'RESEARCH_ONTOLOGY_MODULES' });
+  await call('Alice', 'ontology_describe', { moduleIds: ['alice:research'], selectForSharing: true });
+  assert.deepEqual((await call('Alice', 'task_status')).sourceResources.find(resource => resource.id === 'selected-ontology')?.version, subset.hash);
+  assert.equal((await call('Bob', 'task_status')).task.ontologySelections, undefined);
+  assert.equal((await call('Bob', 'peer_describe')).ontology, null);
+  await assert.rejects(call('Alice', 'peer_send', { resourceId: 'selected-ontology' }), { code: 'AUTHORIZATION_REQUIRED' });
+  await approve(fixture, 'Alice', 'selected-ontology', ['ontology']);
+  await call('Alice', 'ontology_describe', { moduleIds: ['alice:time'], selectForSharing: true });
+  await assert.rejects(call('Alice', 'peer_send', { resourceId: 'selected-ontology' }), { code: 'AUTHORIZATION_REQUIRED' });
+  await call('Alice', 'ontology_describe', { moduleIds: ['alice:research'], selectForSharing: true });
+  const receipt = await call('Alice', 'peer_send', { resourceId: 'selected-ontology' });
+  const delivered = (await call('Bob', 'peer_describe')).ontology;
+  assert.equal(delivered.receivedSource, receipt.operationId);
+  assert.equal(delivered.hash, subset.hash);
+  assert.equal(w.messages.at(-1).sourceVersion, subset.hash);
+  const mappings = [{ source: 'alice:ResearchTalk', target: 'bob:PresentationActivity', relation: 'conditional' }];
+  await assert.rejects(call('Alice', 'alignment_propose', { mappings }), { code: 'RESEARCH_COLLABORATION_SCOPE' });
+  await call('Bob', 'ontology_describe', { moduleIds: ['bob:research'], selectForSharing: true });
+  await assert.rejects(call('Alice', 'alignment_propose', { mappings }), { code: 'RESEARCH_ONTOLOGY_REQUIRED' });
+  await approve(fixture, 'Bob', 'selected-ontology', ['ontology']);
+  const otherReceipt = await call('Bob', 'peer_send', { resourceId: 'selected-ontology' });
+  const proposal = await call('Alice', 'alignment_propose', { mappings });
+  assert.deepEqual(proposal.mappings[0].sourceRefs, [receipt.operationId, otherReceipt.operationId]);
+  assert.equal((await call('Bob', 'alignment_accept', { proposalId: proposal.id, decision: 'accept' })).status, 'accepted');
+});
 
 async function exchangedProposal(call) {
   for (const role of ['Alice', 'Bob']) await call(role, 'peer_send', { resourceId: 'working-ontology' });

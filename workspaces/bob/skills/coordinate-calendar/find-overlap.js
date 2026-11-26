@@ -27,9 +27,10 @@ function isOfferedDate(date, window, earliest) {
 }
 
 function run({ slots, durationMinutes, timeWindow, earliest }) {
-  if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) return { meeting: null };
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) return { meeting: null, candidates: [] };
   const ownOffers = slots.Bob.map(entry => ({ entry, bounds: offeredBounds(entry) })).filter(offer => offer.bounds);
-  // Use the order of the Alice payload so both sides propose the same first verified interval.
+  const candidates = [];
+  const seen = new Set();
   for (const peer of slots.Alice) {
     const peerBounds = offeredBounds(peer);
     if (!peerBounds) continue;
@@ -38,12 +39,17 @@ function run({ slots, durationMinutes, timeWindow, earliest }) {
 
     for (const { entry, bounds } of ownOffers) {
       if (entry.day !== peer.day || (timeWindow && entry.date !== peer.date)) continue;
-      const start = Math.max(lowerBound, bounds[0], peerBounds[0]);
-      if (start + durationMinutes > Math.min(bounds[1], peerBounds[1])) continue;
-      const meeting = { day: peer.day, time: `${formatClock(start)}–${formatClock(start + durationMinutes)}` };
-      if (timeWindow) meeting.date = peer.date;
-      return { meeting };
+      const earliestStart = Math.max(lowerBound, bounds[0], peerBounds[0]);
+      const latestStart = Math.min(bounds[1], peerBounds[1]) - durationMinutes;
+      if (latestStart < earliestStart) continue;
+      for (const start of [earliestStart, latestStart]) {
+        const time = `${formatClock(start)}–${formatClock(start + durationMinutes)}`;
+        const key = `${peer.date ?? peer.day}/${time}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        candidates.push({ day: peer.day, ...(timeWindow ? { date: peer.date } : {}), time });
+      }
     }
   }
-  return { meeting: null };
+  return { meeting: candidates[0] ?? null, candidates };
 }

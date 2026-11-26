@@ -237,12 +237,34 @@ test('an unrelated accepted topic mapping alone cannot interpret peer presentati
   await engine.tool(id, taskId, 'Bob', 'peer_send', { resourceId: 'report-interests' });
   assert.notEqual(w.tasks.at(-1).status, 'completed');
   assert.equal(w.tasks.at(-1).result, null);
+  await assert.rejects(engine.tool(id, taskId, 'Alice', 'task_checkpoint', { status: 'complete', candidate: { reportId: 'R3' } }),
+    { code: 'RESEARCH_RESULT_EVIDENCE' });
   const context = await engine.tool(id, taskId, 'Alice', 'task_status');
   assert.equal(context.mappingCandidates, undefined, 'No precomputed cross-domain answer is supplied.');
   const full = await engine.tool(id, taskId, 'Alice', 'alignment_propose', { mappings: [{ id: 'actual-presentation-records', source: 'alice:ResearchTalk', target: 'bob:PresentationActivity', relation: 'conditional', condition: 'One individual research presentation with the same conference and report ID.', reason: 'Both received definitions describe one individual presentation.' }] });
   await engine.tool(id, taskId, 'Bob', 'alignment_accept', { proposalId: full.id, decision: 'accept', reason: 'Accept only under the same individual presentation and explicit event ID condition.' });
+  await engine.tool(id, taskId, 'Alice', 'task_checkpoint', { status: 'complete', candidate: { reportId: 'R3' } });
   assert.equal(w.tasks.at(-1).status, 'completed');
   assert.equal(w.tasks.at(-1).result.report.id, 'R3');
+});
+
+test('narrowed presentation evidence waits for the actual report choices', async t => {
+  const { engine, id, w } = await fixture(t, { nativeClient: { run: async () => ({ status: 'completed' }) } });
+  const task = lastTask(await engine.start(id, { type: 'select_presentation', mode: 'native' }));
+  await engine.tool(id, task.id, 'Alice', 'peer_send', { resourceId: 'report-interests' });
+  await engine.tool(id, task.id, 'Bob', 'peer_send', { resourceId: 'report-interests', fields: ['recordType'] });
+  const action = { skill: 'semantic-review', action: 'choose-presentation' };
+  assert.equal((await engine.tool(id, task.id, 'Alice', 'skill_action', action)).status, 'waiting_evidence');
+  await assert.rejects(engine.tool(id, task.id, 'Alice', 'task_checkpoint', { status: 'complete', candidate: null }),
+    { code: 'RESEARCH_RESULT_EVIDENCE' });
+
+  w.profiles.Bob.interests = [];
+  const bob = await engine.tool(id, task.id, 'Bob', 'peer_send', { resourceId: 'report-interests' });
+  const computed = await engine.tool(id, task.id, 'Alice', 'skill_action', action);
+  assert.deepEqual(computed.result, { ready: true, reportId: null, candidates: [] });
+  assert(computed.receipts.includes(bob.operationId));
+  await engine.tool(id, task.id, 'Alice', 'task_checkpoint', { status: 'complete', candidate: null });
+  assert.equal(w.tasks[0].result.outcome, 'no_shared_presentation');
 });
 
 test('standing availability sharing projects only time and status even when calendar records contain private metadata', async t => {

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Bob",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "name": "Bob",
   "field": "人机交互",
   "description": "A researcher who links user needs, interaction designs, observations and findings to supported design decisions.",
@@ -26,15 +26,15 @@
       "description": "Trusted initializer rule templates; a new experience binds owner/project. No decisions, grants or uses are carried over."
     },
     "skills/agent-collaboration/SKILL.md": {
-      "sha256": "253008399562002291e97dc9a764409cff09ee3ac8a7b9c4f8f653d72bf7f451",
+      "sha256": "b7ae7fc1f9a82f301e6ba9f29725d3dbd188eb9ec9baea21943eb63a050c0597",
       "description": "Reviewed workspace seed file."
     },
     "skills/authorization-memory/SKILL.md": {
-      "sha256": "f537cfda82590ab86d515deaa3127c05dcb5a6a9194ea00dd0fc1e97632ca13c",
+      "sha256": "4a3267e45d5d5e14403ceddd5372fa58cbe25e27f46e260602ef69a56ee632f2",
       "description": "Read-only installed Bob skill: Retrieve and request authorization."
     },
     "skills/coordinate-calendar/find-overlap.js": {
-      "sha256": "c397be146f9268eaf3f807b0b8bc305ec400acd7c24dfb12cab9b96aacf98d9a",
+      "sha256": "3218f2ebd47b08abf7afbd653e2815fd9925e58e1b855996c88227b8bcaad3fb",
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/read-calendar.js": {
@@ -42,15 +42,11 @@
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/SKILL.md": {
-      "sha256": "59d096265fb3360802bf78a27c0436eb5526efbf0bca9189ccb798065185e0ae",
+      "sha256": "2c84c8c20be07c86b680b435981c3da5cd20d684bb8ee986e9b7f4530a20276d",
       "description": "Read-only installed Bob skill: Coordinate academic calendars."
     },
-    "skills/cross-domain-brief/review-agenda.js": {
-      "sha256": "5cafe2e58144ae6dd345336f8bbcdb45133ad9d738be7fd12953ed6ae3703daf",
-      "description": "Reviewed workspace seed file."
-    },
     "skills/cross-domain-brief/SKILL.md": {
-      "sha256": "64d7869656e77d2f4ea503aab7e7655883bca1a6e4bfbdbd4c43ca28fb181fd1",
+      "sha256": "c8d61deef71ca6a8e58aede9b8d46eace99b35d7ee7bbcfe6b4ab4db19382258",
       "description": "Read-only installed Bob skill: Prepare cross-domain collaboration briefs."
     },
     "skills/organize-user-study/SKILL.md": {
@@ -58,37 +54,32 @@
       "description": "Read-only installed Bob skill: Organize user-study evidence."
     },
     "skills/reserve-resource/SKILL.md": {
-      "sha256": "f12b7a8b251690406d387e52f75ce954f41a5d998f6369c446119021cd1f6580",
+      "sha256": "7112f136d546e0df54a72259010235b12351fbc19387c35077e7c4bea3e1de03",
       "description": "Read-only installed Bob skill: Coordinate rooms and resources."
     },
     "skills/review-interaction/SKILL.md": {
       "sha256": "4c269686c24e25721073aec15d987db2004a2e5ce06b96a34eff839db737c900",
       "description": "Read-only installed Bob skill: Review interaction alternatives."
     },
-    "skills/share-materials/SKILL.md": {
-      "sha256": "11734ce13660b04fed916c0ed417b2a634d4208f3d69e6eb43f9ea0c762cabcf",
-      "description": "Read-only installed Bob skill: Share selected research materials."
-    },
     "skills/synthesize-findings/choose-presentation.js": {
-      "sha256": "6066a542952fc2d628a1583e8b46d72538700e8203f2958b05a32e86fba04428",
+      "sha256": "f927fb0c09fc138bdc4a9d462399fd09b86d876a0b0146b2cda15cd88f0ac978",
       "description": "Reviewed workspace seed file."
     },
     "skills/synthesize-findings/SKILL.md": {
-      "sha256": "cb407c49d583ebd90e5247fae0e448db19c3c601cb545c51cb19ecc7472e3b8a",
+      "sha256": "d19b55acdc9aeab9b0f6d9c1884470a1e6ee1511859cc7ab83fddce3d80872ca",
       "description": "Read-only installed Bob skill: Synthesize scoped research findings."
     },
     "skills/workspace-evidence/SKILL.md": {
-      "sha256": "4a2a46d989f0a5bd1a169299d272aedd32cd9469438d2826bc75b01f881d9f5d",
+      "sha256": "f644e19e66f2f873c349d87c49f8568cfeea4b49332f64ad7702d0a63a7027ac",
       "description": "Reviewed workspace seed file."
     },
     "skills.json": {
-      "sha256": "52550fbe8a971c0f1d936f583c73a64d90b1d78e008ed516f502411f66ae0dd3",
+      "sha256": "6be699f925d529a27e93516bf1233d03afd125ec8efffd939309b91559270689",
       "description": "Own executable skill contracts and local document paths."
     }
   },
   "publishedSkillIds": [
     "coordinate-calendar",
-    "share-materials",
     "authorization-memory",
     "reserve-resource",
     "organize-user-study",
@@ -99,5 +90,5 @@
   "scenario": {
     "sha256": "57e4eea07338180021eb15d87ff77b18914d1cc5bd84fdb42834f14357dc6f8d"
   },
-  "hash": "dddeca114460036906f8ac67f91fbe5d64fb57111228107c137b6fb27fe1499e"
+  "hash": "c79187af17b09cf1e1d5ca41b7c047bda92a8f03516eee9eee21185cc5c42031"
 }

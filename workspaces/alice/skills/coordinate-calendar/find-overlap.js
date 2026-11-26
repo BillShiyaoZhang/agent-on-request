@@ -27,7 +27,8 @@ function isCalendarDate(date) {
 }
 
 function run({ slots, durationMinutes, timeWindow, earliest }) {
-  if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) return { meeting: null };
+  if (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 1440) return { meeting: null, candidates: [] };
+  const options = new Map();
   for (const own of slots.Alice) {
     const ownInterval = freeInterval(own);
     if (!ownInterval) continue;
@@ -39,13 +40,16 @@ function run({ slots, durationMinutes, timeWindow, earliest }) {
       const peerInterval = freeInterval(peer);
       if (!peerInterval) continue;
       const boundary = earliest && own.date === earliest.date ? earliest.minutes : 0;
-      const start = Math.max(ownInterval.start, peerInterval.start, boundary);
-      const end = Math.min(ownInterval.end, peerInterval.end);
-      if (end - start >= durationMinutes) {
-        return { meeting: { day: own.day, ...(timeWindow ? { date: own.date } : {}),
-          time: `${displayTime(start)}–${displayTime(start + durationMinutes)}` } };
+      const first = Math.max(ownInterval.start, peerInterval.start, boundary);
+      const last = Math.min(ownInterval.end, peerInterval.end) - durationMinutes;
+      if (last < first) continue;
+      for (const start of [first, last]) {
+        const time = `${displayTime(start)}–${displayTime(start + durationMinutes)}`;
+        const candidate = { day: own.day, ...(timeWindow ? { date: own.date } : {}), time };
+        options.set(`${own.date ?? own.day}/${time}`, candidate);
       }
     }
   }
-  return { meeting: null };
+  const candidates = [...options.values()];
+  return { meeting: candidates[0] ?? null, candidates };
 }

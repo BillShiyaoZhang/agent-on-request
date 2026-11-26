@@ -10,11 +10,11 @@ docker compose up -d --build --wait
 
 Hermes 未配置时，演示页仍能播放真实运行回放。现场协作需要两方 Hermes 和协作服务均已配置。
 
-演示用 Hermes 提供当前角色的 workspace 技能和受控工具。问「我现在都有哪些日程？」时，`skill_action` 调用本方 `coordinate-calendar/read-calendar`，读取虚构周历。双方一起排期时，继续通过 Agent Comm 交换各自获准分享的忙闲信息，排期技能的配套代码从送达记录计算共同空档。`agent-collaboration` 和 `authorization-memory` 都在各自角色的 workspace 中维护。升级已有 Docker profile 时，移出演示技能目录的内容会归档在对应数据卷的 `demo-inactive-skills/`。
+演示用 Hermes 提供当前角色的 workspace 技能和受控工具。问「我现在都有哪些日程？」时，可以用本方 `coordinate-calendar/read-calendar` 读取虚构周历。双方一起排期时，可通过 Agent Comm 交换各自获准分享的忙闲信息。Hermes 按用户偏好选择时段，平台按实际送达的忙闲、日期和时长核验。普通权限问答直接读取本方授权账本。`agent-collaboration` 和 `authorization-memory` 都在各自角色的 workspace 中维护。升级已有 Docker profile 时，移出演示技能目录的内容会归档在对应数据卷的 `demo-inactive-skills/`。
 
 协作界面会标注来自对方 Agent 的请求。需要主人决定时，Alice 主人可在演示页审批，操作员可从 **Bob 主人视角**查看并批准、收窄或拒绝 Bob 的请求。接收方图谱根据交付回执更新。结束演示后回到说明页，下一位观众从独立工作区开始。
 
-Compose 为 Alice、Bob 各运行独立的对话和协作 Hermes，并启动双方 KG-plugin 工作台、Neo4j 和演示应用。模型初始设置为 `MiniMax-M3.1-Flash`（MiniMax 中国区）。Compose 从 `.env` 读取模型密钥作为 secret，各 Hermes 生成独立的 gateway 密钥。对话 Hermes 在当前主人消息中可用 `peer_inquiry` 问能力，或用 `collaboration_request` 委托实际工作。控制器核验角色和当前运行，再通过 Agent Comm 投递。主人原话和未获准的私有内容留在本方上下文。现场运行会把用于任务的虚构数据发送给模型供应商。
+Compose 为 Alice、Bob 各运行独立的对话和协作 Hermes，并启动双方 KG-plugin 工作台、Neo4j 和演示应用。模型初始设置为 `MiniMax-M3.1-Flash`（MiniMax 中国区）。Compose 从 `.env` 读取模型密钥作为 secret，各 Hermes 生成独立的 gateway 密钥。对话 Hermes 通过 `collaboration_request` 联络对方。单独询问能力时，工具参数 `outcome` 为 `capabilities`，回复送达后即结束询问。控制器核验角色和当前运行，再通过 Agent Comm 投递。主人原话和未获准的私有内容留在本方上下文。现场运行会把用于任务的虚构数据发送给模型供应商。
 
 首次进入 Bob 主人视角时需要操作员 PIN。可在本机 `.env` 设置 `AGENT_DEMO_ADMIN_PIN`。使用默认 Docker 配置时，演示数据卷会生成一个持久 PIN，可用下列命令在自己的终端读取。
 

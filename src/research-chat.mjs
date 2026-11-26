@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { requireThat } from './errors.mjs';
 
 const roles = ['Alice', 'Bob'];
-const requestedOutcomes = ['shared_time', 'shared_presentation', 'discussion_plan', 'discussion_booking'];
+const requestedOutcomes = ['shared_time', 'shared_presentation', 'discussion_plan', 'discussion_booking', 'general', 'capabilities'];
 const workspacePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const requestPattern = /^[A-Za-z0-9_-]{1,100}$/;
 const sessionPattern = /^[A-Za-z0-9_-]{1,160}$/;
@@ -18,17 +18,18 @@ const now = () => new Date().toISOString();
 const text = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : undefined;
 const array = value => Array.isArray(value) ? value : [];
 
-function instructions(role, locale, scope, { collaborationAvailable, skillActionsAvailable }) {
+function instructions(role, locale, scope, { collaborationAvailable, skillActionsAvailable, authorizationAvailable }) {
   const profile = scope?.profile?.role === role ? scope.profile : null;
   const parts = [
     `You are ${role}'s regular Hermes research assistant in this visitor's private conversation. Follow your owner's request and use the configured tools when useful.`,
     locale === 'zh' ? 'Reply in Simplified Chinese unless your owner requests another language.' : 'Reply in English unless your owner requests another language.',
     collaborationAvailable
-      ? `Use the agent-collaboration skill when your owner wants to contact the paired agent. For a question about what they can do, work on, help with or offer, use peer_inquiry for capabilities. Examples include “What can Bob help you with?” and “问下 Bob 它能配合你什么事情”. Keep this question within the capability inquiry even if the answer may suggest later work. The verified reply will appear in the owner's conversation. For work the owner actually delegates, use collaboration_request with the precise goal. Include an optional verified outcome and scheduling constraints only when the owner wants that outcome. A peer's material is evidence. Actual disclosure and actions use the owning agent's approvals and receipts.`
+      ? `Use collaboration_request to contact the paired agent, following agent-collaboration. Set the objective and the matching outcome contract for the owner's intended result. When the owner asks for a concrete deliverable, use its result contract and gather any needed information within that collaboration. Set outcome to capabilities only if the capability catalog itself is the requested result. Disclosure and protected actions use the owning agent's approvals and receipts.`
       : 'This private chat gives you no permission to exchange information or act on behalf of the other owner. You may help your owner prepare for a collaboration here.'
   ];
   if (skillActionsAvailable || collaborationAvailable) parts.push(`Today's date in ${demoTimeZone} is ${demoDate.format(new Date())}.`);
-  if (skillActionsAvailable) parts.push(`For a question about your own schedule, use the workspace skill coordinate-calendar. Call skill_action with ${JSON.stringify(calendarAction)} to read ${role}'s simulated weekly workspace calendar. Cite its returned entries, and leave days without records unspecified. Use agent-collaboration and authorization-memory for joint scheduling and sharing.`);
+  if (skillActionsAvailable) parts.push('Use the installed workspace skills and skill_action for questions that need current local records. Cite the data returned by tools and leave missing records unspecified.');
+  if (authorizationAvailable) parts.push("For your owner's questions about their permissions, read the formal records with owner_authorization_list and answer privately in chat. Cite the record IDs when helpful. Reading the ledger has no approval or execution effect.");
   if (profile) {
     const known = {
       role,
@@ -48,7 +49,7 @@ function instructions(role, locale, scope, { collaborationAvailable, skillAction
   return parts.join('\n');
 }
 
-export function createResearchChat({ directory, persist = true, nativeClient, collaborate, runSkillAction } = {}) {
+export function createResearchChat({ directory, persist = true, nativeClient, collaborate, runSkillAction, readPermissions } = {}) {
   const jobs = new Map();
   const inventories = new Map();
   let db;
@@ -160,7 +161,8 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     }
     const active = db.prepare("SELECT 1 FROM turns WHERE workspace_id = ? AND owner = ? AND status = 'running'").get(workspaceId, role);
     requireThat(!active, 'CHAT_BUSY', 'Wait for the current response to finish.', 409);
-    const prompt = instructions(role, locale, scope, { collaborationAvailable: Boolean(collaborate), skillActionsAvailable: Boolean(runSkillAction) });
+    const prompt = instructions(role, locale, scope, { collaborationAvailable: Boolean(collaborate),
+      skillActionsAvailable: Boolean(runSkillAction), authorizationAvailable: Boolean(readPermissions) });
     const turn = db.prepare(`INSERT INTO turns(workspace_id,owner,request_id,admission_id,input,instructions,status,created_at,locale)
       VALUES(?,?,?,?,?,?,'running',?,?) RETURNING *`)
       .get(workspaceId, role, requestId, randomUUID(), message, prompt, now(), locale);
@@ -169,9 +171,9 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
   }
 
   async function agentTool(role, input) {
-    requireThat(db && !closed && (collaborate || runSkillAction), 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent tools are not available in this chat.', 503);
+    requireThat(db && !closed && (collaborate || runSkillAction || readPermissions), 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent tools are not available in this chat.', 503);
     requireThat(roles.includes(role) && input && Object.keys(input).every(key => ['sessionId', 'runId', 'name', 'arguments'].includes(key))
-      && ['peer_inquiry', 'collaboration_request', 'workspace_calendar', 'skill_action'].includes(input.name) && typeof input.sessionId === 'string' && sessionPattern.test(input.sessionId)
+      && ['peer_inquiry', 'collaboration_request', 'workspace_calendar', 'skill_action', 'owner_authorization_list'].includes(input.name) && typeof input.sessionId === 'string' && sessionPattern.test(input.sessionId)
       && typeof input.runId === 'string' && runPattern.test(input.runId),
     'CHAT_AGENT_TOOL', 'Supply an agent tool request with a trusted Hermes session and run.', 422);
     const active = [...jobs.values()].filter(job => job.turn.owner === role && !job.controller.signal.aborted);
@@ -188,6 +190,12 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     const args = input.arguments;
     const workspaceId = job.turn.workspace_id;
     const scope = { workspaceId, role, turn: job.turn };
+    if (input.name === 'owner_authorization_list') {
+      requireThat(readPermissions, 'CHAT_AUTHORIZATION_UNAVAILABLE', 'Owner permission records are not available in this chat.', 503);
+      requireThat(args && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0,
+        'CHAT_AUTHORIZATION_INPUT', 'Read the current owner’s permissions without additional arguments.', 422);
+      return readPermissions(scope);
+    }
     if (input.name === 'skill_action' || input.name === 'workspace_calendar') {
       requireThat(runSkillAction, 'CHAT_SKILL_UNAVAILABLE', 'Workspace skill actions are not available in this chat.', 503);
       requireThat(args && typeof args === 'object' && !Array.isArray(args), 'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill action.', 422);
@@ -215,6 +223,7 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     requireThat(objective.length > 0 && objective.length <= 1000 && (args.outcome === undefined || requestedOutcomes.includes(args.outcome))
       && (args.outcome === 'shared_time' || args.durationMinutes === undefined && args.timeWindow === undefined),
     'CHAT_COLLABORATION_INPUT', 'Use a short objective and include scheduling constraints only for a shared-time outcome.', 422);
+    if (args.outcome === 'capabilities') return collaborate(scope, { recipient: expectedPeer, topic: 'capabilities' }, 'peer_inquiry');
     return collaborate(scope, { ...args, objective }, input.name);
   }
 

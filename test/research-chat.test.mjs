@@ -68,7 +68,8 @@ test('a workspace skill action uses only the active owner’s role and workspace
   await waitFor(() => runs.size === 3);
   const alice = runs.get('你都有什么日程？'), bob = runs.get('What do I have planned?'), other = runs.get('New visitor');
   const request = ({ runId, sessionId }, args = action) => ({ runId, sessionId, name: 'skill_action', arguments: args });
-  assert.match(alice.instructions, /skill_action.*read-calendar/);
+  assert.match(alice.instructions, /workspace skills and skill_action/);
+  assert.doesNotMatch(alice.instructions, /read-calendar/);
   assert.doesNotMatch(alice.instructions, /10:00|15:00/);
   assert.deepEqual(lookups, []);
   await assert.rejects(chat.agentTool('Alice', request(alice, { ...action, role: 'Bob' })), { code: 'CHAT_SKILL_INPUT' });

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Alice",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "name": "Alice",
   "field": "知识图谱与语义技术",
   "description": "A researcher who connects semantic models, mappings and experimental evidence to research questions.",
@@ -26,11 +26,11 @@
       "description": "Trusted initializer rule templates; a new experience binds owner/project. No decisions, grants or uses are carried over."
     },
     "skills/agent-collaboration/SKILL.md": {
-      "sha256": "877994d72f51f5b8ca050133405f1dfdda039d7f34065443c7377368c9fe5b08",
+      "sha256": "c4eeb21b0df5e7fe1d7730e5bf47664a03b08d278807a39f41e2033de5521d5b",
       "description": "Reviewed workspace seed file."
     },
     "skills/authorization-memory/SKILL.md": {
-      "sha256": "f7a92dd578dbc8c8a565c8cbefff76bb62d1c37c25553f43bebab45cb47d0c70",
+      "sha256": "170931c30188f8ac682a365d05880b375f929be25615ab2ededf4a2963aafae3",
       "description": "Read-only installed Alice skill: Retrieve and request authorization."
     },
     "skills/compare-experiments/SKILL.md": {
@@ -38,7 +38,7 @@
       "description": "Read-only installed Alice skill: Compare experiments and trace claims."
     },
     "skills/coordinate-calendar/find-overlap.js": {
-      "sha256": "7c5a7ad79b79dbee635330e58e9688e18e12546f62943c6dceefc362935d03e9",
+      "sha256": "12236c7c1587a986b998a06cbd857db029aec6448c27540d510780aae63d6c68",
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/read-calendar.js": {
@@ -46,15 +46,11 @@
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/SKILL.md": {
-      "sha256": "2fb5bcb1711be5d28601ac49c7b66dff76156f949be448c1eba54da69181a719",
+      "sha256": "7317b2ca9543aba019407fba23011c407fe0c151c1ddfa99ade511a090a61d94",
       "description": "Read-only installed Alice skill: Coordinate academic calendars."
     },
-    "skills/research-brief/review-agenda.js": {
-      "sha256": "e4694a8b8db14c248ea5f3bdf8c12e32a4c2d697808988c77b8cbe70aedfd445",
-      "description": "Reviewed workspace seed file."
-    },
     "skills/research-brief/SKILL.md": {
-      "sha256": "c6fd485a0bb6d5d8f4b8da993a8d36bdab2d3c402b7b5e80d64cd4c3b66c2114",
+      "sha256": "3cf6c04fee8f6701ab0d39c99b6363b201cd4a270e117057d175078d46958bc6",
       "description": "Read-only installed Alice skill: Prepare a sourced research brief."
     },
     "skills/research-lineage/SKILL.md": {
@@ -62,33 +58,28 @@
       "description": "Read-only installed Alice skill: Maintain research and literature lineage."
     },
     "skills/reserve-resource/SKILL.md": {
-      "sha256": "f12b7a8b251690406d387e52f75ce954f41a5d998f6369c446119021cd1f6580",
+      "sha256": "c5b1691f7f8067980c4fa9e65d62df4ebe2d9a3c0ca8a441010323961d303db2",
       "description": "Read-only installed Alice skill: Coordinate rooms and resources."
     },
     "skills/semantic-review/choose-presentation.js": {
-      "sha256": "8d11d4841d62c1104407414b2c21059c3ed1b521b55226ea3291e41cc8534126",
+      "sha256": "30758ddcbe063b7dc4e4a4bcbd9bfbcd8708c073574173bcd8b8b6b925a05f1b",
       "description": "Reviewed workspace seed file."
     },
     "skills/semantic-review/SKILL.md": {
-      "sha256": "16c34a5aa5cf09436473ec20266c77aa0666b5c398c27ac70b955258c4a4c95d",
+      "sha256": "a16c69ea3cf2b4e8b42c03bbc2319c317b955f6ecd46837d09108093caf3d01d",
       "description": "Read-only installed Alice skill: Review semantic models and mappings."
     },
-    "skills/share-materials/SKILL.md": {
-      "sha256": "11734ce13660b04fed916c0ed417b2a634d4208f3d69e6eb43f9ea0c762cabcf",
-      "description": "Read-only installed Alice skill: Share selected research materials."
-    },
     "skills/workspace-evidence/SKILL.md": {
-      "sha256": "107719229af733b1d405da4458ec3fe692633bb43c717170e06a145976a609b3",
+      "sha256": "69cd3d3ce07bcabd118833ac286e989884e68de0be6183ee0ebf7e7ea06111a8",
       "description": "Reviewed workspace seed file."
     },
     "skills.json": {
-      "sha256": "ee4bb5eaab11b1520d922013b6abbb6e9873b03d3ca313043674ebd2d980a8a5",
+      "sha256": "beb70fa6d2beefc596042f5f8332071d2e1db1961a39612143177fdffe144fbc",
       "description": "Own executable skill contracts and local document paths."
     }
   },
   "publishedSkillIds": [
     "coordinate-calendar",
-    "share-materials",
     "authorization-memory",
     "reserve-resource",
     "research-lineage",
@@ -99,5 +90,5 @@
   "scenario": {
     "sha256": "1a3a0120d1219a0bdd2d771cbeaa4eddb24a49dbf3cf93886f891d5907055d7c"
   },
-  "hash": "fdb27b02f11da79c47d00a126cae121feb93a5e5578dc95021647fb8fe5742c1"
+  "hash": "206edd3539deae5a2114abef1b015aa1ce385114d767306f5305868e6759cc34"
 }

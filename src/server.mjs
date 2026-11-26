@@ -106,7 +106,9 @@ export async function createDemoServer(options = {}) {
     if (options.researchChatNative) {
       const { createResearchChat } = await import('./research-chat.mjs');
       researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false,
-        nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? { collaborate: admitChatCollaboration, runSkillAction: ownerSkillAction } : {}) });
+        nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? {
+          collaborate: admitChatCollaboration, runSkillAction: ownerSkillAction, readPermissions: ownerAuthorizationList
+        } : {}) });
       await researchChat.init();
     }
   } catch (error) { await Promise.allSettled([engine.close(), collaboration.close(), researchChat?.close()]); throw error; }
@@ -126,6 +128,19 @@ export async function createDemoServer(options = {}) {
     const { entries } = collaboration.skillActions[role].run(skill, action, { calendar: workspace.profiles[role].calendar }, 'owner_calendar');
     requireThat(Array.isArray(entries), 'CHAT_SKILL_RESULT', 'The workspace skill returned an invalid calendar.', 503);
     return { owner: role, source: 'demo_workspace_calendar', timeZone: 'Asia/Shanghai', recurrence: 'weekly', entries };
+  }
+
+  function ownerAuthorizationList({ workspaceId, role }) {
+    const workspace = collaboration.get(workspaceId);
+    requireThat(!workspace.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
+    const { policies, requests, decisions, grants, operations } = collaboration.ledger(workspace, role).list();
+    const intentScope = ({ values, ...scope }) => scope;
+    return { owner: role, source: 'owner_authorization_ledger', policies, decisions,
+      requests: requests.map(({ intent, approvedIntent, ...record }) => ({ ...record,
+        intent: intentScope(intent), ...(approvedIntent && { approvedIntent: intentScope(approvedIntent) }) })),
+      grants: grants.map(({ intent, ...record }) => ({ ...record, intent: intentScope(intent) })),
+      operations: operations.map(({ intent, receipt, ...record }) => ({ ...record, intent: intentScope(intent) })),
+      policyCandidates: structuredClone(workspace.policyCandidates[role]) };
   }
 
   async function admitChatCollaboration({ workspaceId, role, turn }, args, tool) {

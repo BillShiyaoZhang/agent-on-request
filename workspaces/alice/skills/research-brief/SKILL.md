@@ -1,7 +1,7 @@
 ---
 name: research-brief
 description: Prepare a concise account of research questions, methods, evidence and limitations from explicit source versions.
-version: 2.1.0
+version: 2.2.0
 metadata:
   hermes:
     category: research
@@ -32,9 +32,9 @@ Use knowledge_record when the owner asks to maintain research memory: submit typ
 
 ## Prepare a joint discussion agenda
 
-Read `task_status` to identify the discussion scope and the peer evidence actually delivered through `agent-collaboration`. Exchange only the useful approved material. Save a sourced `artifact_prepare` draft with `kind: "agenda"`, meaningful text fields, and `sourceRefs` containing actual received message or receipt IDs. Use `authorization-memory` to request any needed disclosure approval, then send only the approved agenda fields under the current scope when sharing is part of the task.
+Shape a discussion around the owner's question and the research evidence available in `task_status`. Keep the source version and any disclosure limits for each relevant excerpt. An agenda prepared with `artifact_prepare` has kind `agenda`, useful text fields and `sourceRefs` that identify actual received evidence. Share the current agenda only when needed and cite its delivery receipt.
 
-Use `skill_action({skill: "research-brief", action: "review-agenda"})` to check whether your agenda is sourced or its current version has been delivered. If the authority or evidence is incomplete, report its actual state. Use `reserve-resource` only when `task_status` includes an authorized reservation scope and designated organizer.
+For an agenda-only request you initiated, use `task_checkpoint` with status `complete` and a candidate containing the verified agenda's `artifactId`. For a booking, supply the confirmed reservation's `operationId` and optionally include a verified agenda's `artifactId` in the candidate. As a peer, report your contribution to the initiator.
 
 ## Verification
 

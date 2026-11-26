@@ -12,33 +12,33 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 
 TOOL_NAME = "collaboration_request"
-INQUIRY_NAME = "peer_inquiry"
 ACTION_NAME = "skill_action"
+AUTHORIZATION_NAME = "owner_authorization_list"
 SKILLS_NAME = "workspace_skills"
 SKILL_VIEW_NAME = "workspace_skill_view"
 TOOLSET = "agent-collaboration"
 CALLBACK_PATH = "/api/research/chat-agent-tools"
-OUTCOMES = ("shared_time", "shared_presentation", "discussion_plan", "discussion_booking")
+OUTCOMES = ("shared_time", "shared_presentation", "discussion_plan", "discussion_booking", "general", "capabilities")
 WEEKS = ("this_week", "next_week")
 ROLES = ("Alice", "Bob")
 MAX_BYTES = 8192
+MAX_AUTHORIZATION_BYTES = 256 * 1024
 MAX_OBJECTIVE = 1000
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,160}")
 RUN_ID = re.compile(r"run_[a-f0-9]{32}")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 DESCRIPTION = (
-    "Delegate actual joint work with the paired assistant, using the owner's precise objective. "
-    "Use peer_inquiry for questions about what the paired assistant can help with. "
-    "Optionally specify the desired verified outcome, with the requested duration and dates for shared_time. "
+    "Contact the paired assistant for the owner's goal. Choose the outcome matching the actual requested result. "
+    "A concrete joint deliverable may need questions or evidence from the peer as part of that same work. "
     "The objective remains private planning context. Sharing and side effects use the owning agent's authorization."
-)
-INQUIRY_DESCRIPTION = (
-    "Ask what the paired assistant can do, offer, or help with. Send a capabilities-only inquiry and finish when the peer replies. "
-    "The verified answer appears in the owner's conversation."
 )
 ACTION_DESCRIPTION = (
     "Run a reviewed local workspace skill action. Use coordinate-calendar / read-calendar to read your owner's simulated weekly calendar. "
     "Supply only the skill and action names. The service supplies this role's data."
+)
+AUTHORIZATION_DESCRIPTION = (
+    "Read your current owner's formal permission policies and approval history in this private conversation. "
+    "Use these records to answer the owner. This lookup has no approval or execution effect."
 )
 
 
@@ -49,7 +49,7 @@ def _object(properties, required):
 PARAMETERS = _object({
     "recipient": {"type": "string", "enum": list(ROLES), "description": "The assistant the owner wants to work with."},
     "objective": {"type": "string", "minLength": 1, "maxLength": MAX_OBJECTIVE},
-    "outcome": {"type": "string", "enum": list(OUTCOMES), "description": "Set only for a specifically requested, verifiable result. Use discussion_booking only if the owner asks for a venue booking. Omit for other goals."},
+    "outcome": {"type": "string", "enum": list(OUTCOMES), "description": "Result contract: shared_time for a mutual time; shared_presentation for a jointly chosen talk; discussion_plan for a discussion agenda; discussion_booking for an explicitly requested venue reservation; general for other joint work; capabilities only to return the peer's publishable capability catalog."},
     "durationMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Scheduling only. One hour is 60 minutes."},
     "timeWindow": {
         "description": "Scheduling only. Use an inclusive date range in the demo's Asia/Shanghai timezone, or a relative week.",
@@ -59,12 +59,7 @@ PARAMETERS = _object({
                     ["startDate", "endDate"]),
         ],
     },
-}, ["recipient", "objective"])
-
-INQUIRY_PARAMETERS = _object({
-    "recipient": {"type": "string", "enum": list(ROLES)},
-    "topic": {"type": "string", "enum": ["capabilities"]},
-}, ["recipient", "topic"])
+}, ["recipient", "objective", "outcome"])
 NO_ARGUMENTS = _object({}, [])
 SKILL_VIEW_PARAMETERS = _object({"name": {"type": "string"}}, ["name"])
 ACTION_PARAMETERS = _object({key: {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"}
@@ -83,24 +78,23 @@ def _valid_date(value):
 
 
 def _arguments(name, args):
+    if name == AUTHORIZATION_NAME:
+        if not isinstance(args, dict) or args:
+            raise ValueError("Read only the authenticated owner's permission records")
+        return args
     if name == ACTION_NAME:
         if (not isinstance(args, dict) or args.keys() != {"skill", "action"}
                 or not all(isinstance(value, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", value) for value in args.values())):
             raise ValueError("Choose a reviewed workspace skill action")
         return args
-    schema = INQUIRY_PARAMETERS if name == INQUIRY_NAME else PARAMETERS
-    if not isinstance(args, dict) or not args.keys() <= schema["properties"].keys():
+    if not isinstance(args, dict) or not args.keys() <= PARAMETERS["properties"].keys():
         raise ValueError("Unknown collaboration fields")
     if args.get("recipient") not in ROLES:
         raise ValueError("Invalid recipient")
-    if name == INQUIRY_NAME:
-        if args.get("topic") != "capabilities":
-            raise ValueError("Invalid inquiry topic")
-        return args
     objective = args.get("objective")
     if not isinstance(objective, str) or not 0 < len(objective.strip()) <= MAX_OBJECTIVE:
         raise ValueError("Invalid collaboration objective")
-    if "outcome" in args and args["outcome"] not in OUTCOMES:
+    if args.get("outcome") not in OUTCOMES:
         raise ValueError("Invalid outcome")
     if args.get("outcome") != "shared_time" and ("durationMinutes" in args or "timeWindow" in args):
         raise ValueError("Schedule constraints require a shared-time outcome")
@@ -146,9 +140,9 @@ def _turn_identity():
     return get_session_env("HERMES_SESSION_CHAT_ID", ""), get_current_session_key("")
 
 
-def _json_reply(response):
-    content = response.read(MAX_BYTES + 1)
-    if len(content) > MAX_BYTES:
+def _json_reply(response, max_bytes=MAX_BYTES):
+    content = response.read(max_bytes + 1)
+    if len(content) > max_bytes:
         raise ValueError("Oversized collaboration service response")
     value = json.loads(content)
     if not isinstance(value, dict):
@@ -175,7 +169,8 @@ def _submit(origin, key, payload):
     for attempt in range(4):
         try:
             with opener.open(request, timeout=8) as response:
-                return _json_reply(response)
+                reply_limit = MAX_AUTHORIZATION_BYTES if payload["name"] == AUTHORIZATION_NAME else MAX_BYTES
+                return _json_reply(response, reply_limit)
         except HTTPError as rejected:
             with rejected:
                 try:
@@ -218,12 +213,12 @@ def _request(args, **_context):
     return _call(TOOL_NAME, args)
 
 
-def _inquire(args, **_context):
-    return _call(INQUIRY_NAME, args)
-
-
 def _action(args, **_context):
     return _call(ACTION_NAME, args)
+
+
+def _authorization_list(args, **_context):
+    return _call(AUTHORIZATION_NAME, args)
 
 
 def _allowed_skill_names():
@@ -261,7 +256,7 @@ def _skill_view(args, **_context):
 
 
 def _pre_tool_call(tool_name="", **_context):
-    if tool_name in {TOOL_NAME, INQUIRY_NAME, ACTION_NAME, SKILLS_NAME, SKILL_VIEW_NAME}:
+    if tool_name in {TOOL_NAME, ACTION_NAME, AUTHORIZATION_NAME, SKILLS_NAME, SKILL_VIEW_NAME}:
         return None
     return {"action": "block", "message": "Use the local workspace and collaboration tools in this demo."}
 
@@ -270,13 +265,11 @@ def register(ctx):
     ctx.register_tool(name=TOOL_NAME, toolset=TOOLSET, schema={
         "name": TOOL_NAME, "description": DESCRIPTION, "parameters": PARAMETERS,
     }, handler=_request, description=DESCRIPTION)
-    ctx.register_tool(name=INQUIRY_NAME, toolset=TOOLSET, schema={
-        "name": INQUIRY_NAME, "description": INQUIRY_DESCRIPTION, "parameters": INQUIRY_PARAMETERS,
-    }, handler=_inquire, description=INQUIRY_DESCRIPTION)
     ctx.register_tool(name=ACTION_NAME, toolset=TOOLSET, schema={
         "name": ACTION_NAME, "description": ACTION_DESCRIPTION, "parameters": ACTION_PARAMETERS,
     }, handler=_action, description=ACTION_DESCRIPTION)
     for name, description, parameters, handler in (
+        (AUTHORIZATION_NAME, AUTHORIZATION_DESCRIPTION, NO_ARGUMENTS, _authorization_list),
         (SKILLS_NAME, "List the current role's installed, enabled demo skills.", NO_ARGUMENTS, _skills),
         (SKILL_VIEW_NAME, "Read a demo skill from workspace_skills by name.", SKILL_VIEW_PARAMETERS, _skill_view),
     ):

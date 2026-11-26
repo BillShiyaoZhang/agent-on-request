@@ -56,6 +56,25 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   assert.equal(localCalendar.data.source, 'demo_workspace_calendar');
   assert.deepEqual(localCalendar.data.entries, app.collaboration.get(owner.workspaceId).profiles.Alice.calendar
     .map(({ day, time, status }) => ({ day, time, status })));
+  const workspace = app.collaboration.get(owner.workspaceId);
+  const ledger = app.collaboration.ledger(workspace, 'Alice');
+  const review = ledger.request({ taskId: 'old-task', projectId: workspace.projectId, action: 'peer.send', resourceId: 'draft:example',
+    resourceVersion: '1', resourceClass: 'private', recipient: 'Bob', purpose: 'academic_coordination',
+    fields: ['summary'], values: { summary: 'PRIVATE_APPROVAL_EXACT_PAYLOAD' } });
+  const { grant } = ledger.decide(review.id, approvalInput(review));
+  const before = ledger.list();
+  const readPermissions = { ...payload, name: 'owner_authorization_list', arguments: {} };
+  assert.match(run.instructions, /owner_authorization_list/);
+  assert.equal((await call(callback, owner.token, readPermissions)).status, 401);
+  assert.equal((await call(callback, keys.Bob, readPermissions)).data.error.code, 'CHAT_AGENT_SCOPE');
+  assert.equal((await call(callback, keys.Alice, { ...readPermissions, arguments: { owner: 'Bob' } })).status, 422);
+  const permissions = await call(callback, keys.Alice, readPermissions);
+  assert.equal(permissions.status, 200);
+  assert.equal(permissions.data.owner, 'Alice');
+  assert.equal(permissions.data.source, 'owner_authorization_ledger');
+  assert.deepEqual(permissions.data.grants.find(item => item.id === grant.id)?.intent.fields, ['summary']);
+  assert.doesNotMatch(JSON.stringify(permissions.data), /PRIVATE_APPROVAL_EXACT_PAYLOAD|standing:Bob/);
+  assert.deepEqual(ledger.list(), before);
   assert.equal(app.collaboration.get(owner.workspaceId).tasks.length, 0);
   assert.equal((await call(callback, keys.Alice, { ...payload, runId: 'run_stale' })).data.error.code, 'CHAT_AGENT_SCOPE');
   assert.equal((await call(callback, keys.Alice, { ...payload, arguments: { ...payload.arguments, sender: 'Bob' } })).status, 422);
@@ -101,21 +120,25 @@ test('ordinary chat admits a typed capability inquiry with an authenticated send
   const path = `/api/research/workspaces/${owner.workspaceId}`;
   assert.equal((await call(`${path}/chat`, owner.token, { text: '问下 Bob 它能配合你什么事情。私有备注 OWNER_ONLY。', locale: 'zh' })).status, 202);
   const run = await ready;
-  assert.match(run.instructions, /use peer_inquiry for capabilities/);
+  assert.match(run.instructions, /Use collaboration_request to contact the paired agent/);
+  assert.match(run.instructions, /capabilities only if the capability catalog itself is the requested result/);
   const callback = '/api/research/chat-agent-tools';
-  const inquiry = { sessionId: run.sessionId, runId: 'run_capability_fixture', name: 'peer_inquiry', arguments: { recipient: 'Bob', topic: 'capabilities' } };
+  const inquiry = { sessionId: run.sessionId, runId: 'run_capability_fixture', name: 'collaboration_request',
+    arguments: { recipient: 'Bob', objective: 'Ask for capabilities. MODEL_ONLY.', outcome: 'capabilities' } };
   assert.equal((await call(callback, owner.token, inquiry)).status, 401);
   assert.equal((await call(callback, keys.Bob, inquiry)).status, 409);
-  assert.equal((await call(callback, keys.Alice, { ...inquiry, arguments: { ...inquiry.arguments, objective: 'Start a discussion' } })).status, 422);
+  assert.equal((await call(callback, keys.Alice, { ...inquiry, arguments: { ...inquiry.arguments, durationMinutes: 30 } })).status, 422);
   assert.equal((await call(callback, keys.Alice, { ...inquiry, arguments: { ...inquiry.arguments, topic: 'availability' } })).status, 422);
   const admitted = await call(callback, keys.Alice, inquiry);
   assert.equal(admitted.status, 200);
   assert.equal(admitted.data.replyIn, 'owner_conversation');
   assert.equal((await call(callback, keys.Alice, inquiry)).data.taskId, admitted.data.taskId);
+  const legacy = { ...inquiry, name: 'peer_inquiry', arguments: { recipient: 'Bob', topic: 'capabilities' } };
+  assert.equal((await call(callback, keys.Alice, legacy)).data.taskId, admitted.data.taskId);
   const workspace = app.collaboration.get(owner.workspaceId);
   assert.equal(workspace.tasks.length, 1);
   assert.equal(workspace.tasks[0].type, 'capability_inquiry');
-  assert.doesNotMatch(JSON.stringify(app.collaboration.view(workspace, 'Bob')), /OWNER_ONLY/);
+  assert.doesNotMatch(JSON.stringify(app.collaboration.view(workspace, 'Bob')), /OWNER_ONLY|MODEL_ONLY/);
   assert.equal((await call(`${path}/end`, owner.token, {})).status, 200);
 });
 
@@ -167,7 +190,7 @@ test('research HTTP separates owner authority, operator access, peer knowledge a
   assert.equal(catalog.status, 200);
   assert.deepEqual(catalog.data.tasks, ['schedule', 'select_presentation', 'prepare_discussion']);
   assert.equal(catalog.data.profiles.Alice.ontology.version, '2.0.0');
-  assert.equal(catalog.data.profiles.Bob.skillCount, 8);
+  assert.equal(catalog.data.profiles.Bob.skillCount, 7);
   assert.equal(catalog.data.profiles.Alice.ontology.modules, undefined);
   assert.equal(catalog.data.profiles.Bob.ontology.modules, undefined);
   assert.ok(!JSON.stringify(catalog.data).includes('bob:Finding'));

@@ -31,21 +31,21 @@ test('the skills tab counts each rendered skill once, and tool counts stay separ
   for (const lang of ['zh', 'en']) {
     const html = render(alice, lang);
     const rows = skillRows(html);
-    assert.equal(rows.length, 10);
-    assert.equal(new Set(rows).size, 10);
-    assert.match(html, /data-tab="skills"[^>]*>[^<]+ <small>10<\/small>/);
+    assert.equal(rows.length, 9);
+    assert.equal(new Set(rows).size, 9);
+    assert.match(html, /data-tab="skills"[^>]*>[^<]+ <small>9<\/small>/);
     assert.match(html, /data-details="skill:Alice:agent-collaboration"/);
     assert.match(html, /data-details="skill:Alice:workspace-evidence"/);
     assert.match(html, /已停用|Disabled/);
     assert.match(html, /find-overlap/);
     assert.match(html, /(?:Hermes 对话工具组|Hermes chat toolsets)<\/strong><span>1 /);
     assert.match(html, /(?:技能引用的工具|Tools referenced by skills)<\/strong><span>2 /);
-    assert.doesNotMatch(html, /Hermes 日常能力|General Hermes capabilities/);
+    assert.doesNotMatch(html, /Hermes 日常能力|General Hermes capabilities|share-materials/);
   }
   const { hermes, ...offline } = alice;
   for (const html of [render(offline, 'en'), render(alice, 'en', true)]) {
-    assert.equal(skillRows(html).length, 8);
-    assert.match(html, /data-tab="skills"[^>]*>Skills <small>8<\/small>/);
+    assert.equal(skillRows(html).length, 7);
+    assert.match(html, /data-tab="skills"[^>]*>Skills <small>7<\/small>/);
     assert.doesNotMatch(html, /data-details="hermes:Alice"/);
   }
 });

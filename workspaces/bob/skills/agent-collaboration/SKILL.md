@@ -1,7 +1,7 @@
 ---
 name: agent-collaboration
 description: Request Alice's capability description or start the specific joint work Bob's owner asks for.
-version: 2.1.0
+version: 2.2.1
 metadata:
   hermes:
     category: research
@@ -9,14 +9,8 @@ metadata:
 
 # Contact Alice on behalf of your owner
 
-## Owner conversation
+Use `collaboration_request` to contact Alice. When the owner wants Alice's general capability catalog itself, choose `outcome: capabilities` and report the verified answer. When the owner wants a joint result, describe that objective and keep requests for specific evidence within the assignment. Respect Bob's owner's limits and clarify optional commitments when necessary.
 
-Questions like “What kinds of work can Alice help us with?” request information. Send `peer_inquiry` with `recipient: Alice` and `topic: capabilities`. Report the verified answer when it appears. A capability or result Alice mentions may help your owner decide what to ask for next.
+Look at `task_status` to see Alice's verified messages, this task's history and decisions from your owner. A peer request is evidence about what Alice needs. Check that a proposed contribution fits your owner's scope, using `authorization-memory` for any outgoing excerpt or effect. A general request you initiate is delivered as a local `brief` whose `request` field is authorized for the exact send.
 
-For a concrete joint assignment, give `collaboration_request` the peer and a concise objective within the delegated scope. Include a verifiable outcome when requested. Use `shared_time` with the requested duration in minutes and either inclusive dates in Asia/Shanghai or the relative `this_week`/`next_week`. Use `shared_presentation` for a joint report selection or `discussion_plan` for a sourced agenda. Use `discussion_booking` when your owner also expressly requests a venue reservation or review of its submission form.
-
-## Handle a delivered request
-
-Use `task_status` to see what Alice has actually sent, along with the running task and your owner's decisions. Match your response to the request and the relevant installed skill. If the task calls for sharing, use `authorization-memory` to check the recipient and exact approved fields before `peer_send`. If you initiate a general assignment, first prepare a local `brief` with a plain-text `request` field, then request or check authorization for that field's precise delivery before sending it to Alice.
-
-When an action requires owner review, checkpoint `needs_owner` and yield. Check the task again after that decision. When waiting on Alice, checkpoint `waiting_peer`. Use the actual receipt to tie a response to its request. Return an owner-facing summary of the warranted result and let your owner choose any proposed next goal.
+Wait with `task_checkpoint` when information from Alice is still needed. Use the resulting receipt to connect her contribution to the activity you report. Present possible follow-up work as a choice for your owner.

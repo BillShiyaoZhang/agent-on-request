@@ -83,6 +83,16 @@ def initialize_skills(owner, manifest):
             destination.write_bytes(source)
             private_file(destination, owner)
         current[relative] = expected
+    # Keep local edits when a subsequent seed removes a companion script.
+    for relative in previous.keys() - current.keys():
+        match = re.fullmatch(r"skills/([a-z0-9-]+)/([a-z0-9-]+\.js)", relative)
+        if not match or match[1] not in names:
+            continue
+        destination = folder / match[1] / match[2]
+        if destination.is_symlink() or destination.parent.is_symlink():
+            raise ValueError("Unexpected role skill path")
+        if destination.is_file() and hashlib.sha256(destination.read_bytes()).hexdigest() == previous[relative]:
+            destination.unlink()
     if current != previous:
         with NamedTemporaryFile(dir=HOME, encoding="utf-8", mode="w", delete=False) as output:
             json.dump(current, output)

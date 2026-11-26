@@ -255,6 +255,10 @@ test('a discussion plan completes from an authorized agenda receipt and keeps re
   await engine.decide(workspaceId, 'Alice', approval.id, { decision: 'allow', fields: ['agenda'],
     expectedRevision: approval.revision, expectedPayloadHash: approval.payloadHash });
   const delivery = await engine.tool(workspaceId, task.id, 'Alice', 'peer_send', { resourceId: agenda.id, fields: ['agenda'] });
+  assert.equal(workspace.tasks[0].result, null);
+  await assert.rejects(engine.tool(workspaceId, task.id, 'Bob', 'task_checkpoint', { status: 'complete', candidate: { artifactId: agenda.id } }),
+    { code: 'RESEARCH_RESULT_OWNER' });
+  await engine.tool(workspaceId, task.id, 'Alice', 'task_checkpoint', { status: 'complete', candidate: { artifactId: agenda.id } });
   assert.deepEqual(workspace.tasks[0].result, { outcome: 'discussion_plan_prepared',
     artifacts: [{ id: agenda.id, owner: 'Alice', version: agenda.version }], receipts: [source.operationId, delivery.operationId] });
   assert.equal(workspace.tasks[0].status, 'completed');

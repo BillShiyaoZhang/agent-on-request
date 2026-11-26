@@ -168,12 +168,22 @@ export function researchMappings() {
 export function selectWorkingOntology(role, input, profile = researchProfile(role)) {
   requireRole(role);
   const taskType = typeof input === 'string' ? input : input?.type;
-  if (!RESEARCH_TASK_TYPES.includes(taskType)) throw new AppError('RESEARCH_TASK', 'Choose a supported research task.', 422);
+  const moduleIds = typeof input === 'object' ? input?.moduleIds : undefined;
+  if (![...RESEARCH_TASK_TYPES, 'general', 'research_work'].includes(taskType)) throw new AppError('RESEARCH_TASK', 'Choose a supported research task.', 422);
   if (profile.role !== role || profile.ontology?.owner !== role) throw new AppError('RESEARCH_ROLE', 'The ontology belongs to a different role.', 422);
   const prefix = role.toLowerCase();
-  const roots = taskType === 'schedule' ? ['time'] : taskType === 'select_presentation' ? ['research']
-    : ['collaboration', role === 'Alice' ? 'evidence' : 'findings'];
   const index = new Map(profile.ontology.modules.map(module => [module.id, module]));
+  if (moduleIds !== undefined && (!Array.isArray(moduleIds) || !moduleIds.length || moduleIds.length > index.size
+    || new Set(moduleIds).size !== moduleIds.length || !moduleIds.every(id => index.has(id)))) {
+    throw new AppError('RESEARCH_ONTOLOGY_MODULES', 'Choose distinct module IDs from your own ontology.', 422);
+  }
+  const defaultRoots = {
+    schedule: [`${prefix}:time`],
+    select_presentation: [`${prefix}:research`],
+    prepare_discussion: [`${prefix}:collaboration`, `${prefix}:${role === 'Alice' ? 'evidence' : 'findings'}`],
+    general: [],
+    research_work: [...index.keys()],
+  };
   const selected = new Set();
   function add(id) {
     if (selected.has(id)) return;
@@ -182,7 +192,7 @@ export function selectWorkingOntology(role, input, profile = researchProfile(rol
     selected.add(id);
     item.dependencies.forEach(add);
   }
-  roots.map(id => `${prefix}:${id}`).forEach(add);
+  (moduleIds ?? defaultRoots[taskType]).forEach(add);
   const modules = profile.ontology.modules.filter(module => selected.has(module.id));
   const result = { owner: role, id: profile.ontology.id, version: profile.ontology.version,
     ontologyHash: profile.ontology.hash, taskType, modules: clone(modules),

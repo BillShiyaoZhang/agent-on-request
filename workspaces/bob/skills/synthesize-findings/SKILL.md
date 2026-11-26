@@ -1,7 +1,7 @@
 ---
 name: synthesize-findings
 description: Trace observations supporting findings and summarize design implications with context and limitations.
-version: 2.1.0
+version: 2.2.0
 metadata:
   hermes:
     category: research
@@ -32,9 +32,9 @@ Use knowledge_record when the owner asks to maintain research memory: submit typ
 
 ## Compare presentations with Alice
 
-Use Bob's own annotations and the public program to reason about relevant user-study and interaction findings. Exchange scoped `report-interests` with the local record type and share the `working-ontology` definitions needed for this comparison. Check permissions through `authorization-memory` and wait for actual receipts. Compare your presentation record type with Alice's received type, then independently propose or review that correspondence. A topical overlap can help explain the choice but does not establish that the two presentation records correspond.
+Use the public program and Bob's annotations to reason about which presentations are useful for the audience and research goal. Compare the received `report-interests` together with relevant `working-ontology` definitions. Distinguish an interest that relates to a talk from an accepted mapping of the two agents' presentation record types.
 
-Call `skill_action({skill: "synthesize-findings", action: "choose-presentation"})` when the task has actual lists and accepted presentation-type evidence. The action compares received report IDs in program order. Cite the verified `task_status` result and receipts in your answer.
+The `synthesize-findings` action `choose-presentation` can list candidates backed by both received report lists and accepted type evidence. Pick a verifiable report and explain its relevance. When Bob initiated the request, record the choice with `task_checkpoint` status `complete` and a candidate containing its `reportId`. If the verified lists have no shared report, use `candidate: null`. Otherwise, as a contributing peer, leave the final choice to Alice.
 
 ## Verification
 

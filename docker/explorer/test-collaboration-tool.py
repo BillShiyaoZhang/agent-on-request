@@ -29,7 +29,7 @@ SESSION = "demo-chat-32e269c2-2dd1-41ea-941d-3093047a8a23"
 RUN = "run_7499ff55826d45d389370139fe025880"
 REQUEST = {"recipient": "Bob", "outcome": "shared_time", "objective": "Find one hour this week.",
            "durationMinutes": 60, "timeWindow": {"relativeWeek": "this_week"}}
-INQUIRY = {"recipient": "Bob", "topic": "capabilities"}
+INQUIRY = {"recipient": "Bob", "objective": "Ask what Bob can help with.", "outcome": "capabilities"}
 
 
 class CollaborationToolTests(unittest.TestCase):
@@ -79,13 +79,13 @@ class CollaborationToolTests(unittest.TestCase):
     @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
     @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
     @patch.object(tool, "_submit", return_value={"taskId": "a", "topic": "capabilities"})
-    def test_capability_inquiry_does_not_forward_objectives_or_identity(self, submit, _turn_identity, _configuration):
-        for arg in ({**INQUIRY, "objective": "Start a mapping"}, {**INQUIRY, "from": "Bob"},
+    def test_capability_inquiry_uses_the_shared_entry_and_rejects_extra_effects(self, submit, _turn_identity, _configuration):
+        for arg in ({**INQUIRY, "durationMinutes": 30}, {**INQUIRY, "from": "Bob"},
                     {**INQUIRY, "topic": "availability"}, {**INQUIRY, "recipient": "Alice"}):
-            self.assertEqual(json.loads(tool._inquire(arg))["error"]["code"], "CHAT_COLLABORATION_INPUT")
-        self.assertEqual(json.loads(tool._inquire(INQUIRY)), {"taskId": "a", "topic": "capabilities"})
+            self.assertEqual(json.loads(tool._request(arg))["error"]["code"], "CHAT_COLLABORATION_INPUT")
+        self.assertEqual(json.loads(tool._request(INQUIRY)), {"taskId": "a", "topic": "capabilities"})
         submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
-            "sessionId": SESSION, "runId": RUN, "name": "peer_inquiry", "arguments": INQUIRY,
+            "sessionId": SESSION, "runId": RUN, "name": "collaboration_request", "arguments": INQUIRY,
         })
 
     @patch.object(tool, "sleep")
@@ -108,21 +108,20 @@ class CollaborationToolTests(unittest.TestCase):
         context = Mock()
         tool.register(context)
         registrations = {entry.kwargs["name"]: entry.kwargs for entry in context.register_tool.call_args_list}
-        collaboration, inquiry = (registrations[name] for name in ("collaboration_request", "peer_inquiry"))
+        collaboration = registrations["collaboration_request"]
         for registration in registrations.values():
             self.assertEqual(registration["toolset"], "agent-collaboration")
             self.assertEqual(registration["schema"]["name"], registration["name"])
         self.assertEqual(set(collaboration["schema"]["parameters"]["properties"]),
                          {"recipient", "outcome", "objective", "durationMinutes", "timeWindow"})
-        self.assertEqual(collaboration["schema"]["parameters"]["required"], ["recipient", "objective"])
-        self.assertEqual(inquiry["schema"]["name"], "peer_inquiry")
-        self.assertEqual(set(inquiry["schema"]["parameters"]["properties"]), {"recipient", "topic"})
+        self.assertEqual(collaboration["schema"]["parameters"]["required"], ["recipient", "objective", "outcome"])
         self.assertEqual(set(registrations["skill_action"]["schema"]["parameters"]["properties"]), {"skill", "action"})
-        self.assertEqual(set(registrations), {"collaboration_request", "peer_inquiry", "skill_action",
-                                                  "workspace_skills", "workspace_skill_view"})
+        self.assertEqual(set(registrations), {"collaboration_request", "skill_action",
+                                                  "owner_authorization_list", "workspace_skills", "workspace_skill_view"})
+        self.assertEqual(registrations["owner_authorization_list"]["schema"]["parameters"], tool.NO_ARGUMENTS)
         context.register_hook.assert_called_once_with("pre_tool_call", tool._pre_tool_call)
-        self.assertEqual(tool._arguments(tool.TOOL_NAME, {"recipient": "Bob", "objective": "Compare experience with two approaches"}),
-                         {"recipient": "Bob", "objective": "Compare experience with two approaches"})
+        general = {"recipient": "Bob", "objective": "Compare experience with two approaches", "outcome": "general"}
+        self.assertEqual(tool._arguments(tool.TOOL_NAME, general), general)
 
     @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
     @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
@@ -133,6 +132,17 @@ class CollaborationToolTests(unittest.TestCase):
         self.assertEqual(json.loads(tool._action(action))["owner"], "Alice")
         submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
             "sessionId": SESSION, "runId": RUN, "name": "skill_action", "arguments": action,
+        })
+
+    @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
+    @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
+    @patch.object(tool, "_submit", return_value={"owner": "Alice", "policies": []})
+    def test_owner_authorization_read_only_uses_current_run(self, submit, _turn_identity, _configuration):
+        self.assertEqual(json.loads(tool._authorization_list({"owner": "Bob"}))["error"]["code"], "CHAT_COLLABORATION_INPUT")
+        self.assertEqual(json.loads(tool._authorization_list({}))["owner"], "Alice")
+        self.assertIsNone(tool._pre_tool_call(tool_name="owner_authorization_list"))
+        submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
+            "sessionId": SESSION, "runId": RUN, "name": "owner_authorization_list", "arguments": {},
         })
 
     @patch.object(tool, "_allowed_skill_names", return_value=frozenset({"coordinate-calendar"}))
@@ -202,6 +212,29 @@ class ExplorerProfileTests(unittest.TestCase):
                 evidence.write_bytes(b"Custom instructions")
                 profile.initialize_skills(owner, manifest)
                 self.assertEqual(evidence.read_bytes(), b"Custom instructions")
+
+    def test_removes_retired_companion_script_and_retains_local_edits(self):
+        owner = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
+        workspaces = Path(__file__).resolve().parents[2] / "workspaces"
+        bundled = b"function run() { return {}; }"
+        fingerprint = hashlib.sha256(bundled).hexdigest()
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            folder = home / "skills" / "research" / "research-brief"
+            folder.mkdir(parents=True)
+            retired = folder / "review-agenda.js"
+            edited = folder / "review-local.js"
+            retired.write_bytes(bundled)
+            edited.write_bytes(b"function run() { return { customized: true }; }")
+            marker = home / ".demo-managed-skill-hashes.json"
+            marker.write_text(json.dumps({f"skills/research-brief/{name.name}": fingerprint
+                                          for name in (retired, edited)}), encoding="utf-8")
+
+            with patch.object(profile, "HOME", home), patch.object(profile, "SEED", workspaces / "alice"):
+                profile.initialize_skills(owner, profile.workspace_manifest("Alice"))
+                self.assertFalse(retired.exists())
+                self.assertTrue(edited.is_file())
+                self.assertNotIn("skills/research-brief/review-agenda.js", json.loads(marker.read_text(encoding="utf-8")))
 
 
 if __name__ == "__main__":

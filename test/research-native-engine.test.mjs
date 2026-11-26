@@ -36,35 +36,52 @@ async function harness(t, execute) {
 
 test('both native roles invoke scoped tools and scheduling completes from their actual received availability', async t => {
   const assignments = [];
+  const sent = new Set();
+  let chosen;
   const { engine, created, calls } = await harness(t, async ({ role, assignment, call, engine, instructions }) => {
     assignments.push(assignment);
     await assert.rejects(engine.agentTool(agentTokens[role], { assignmentId: `${assignment.assignmentId}-stale`, name: 'task_status', arguments: {} }),
       { code: 'RESEARCH_STALE_RUN' });
     const context = await call('task_status');
-    assert.match(instructions, /workspace skill with research_skill_view: coordinate-calendar/);
+    assert.match(instructions, /Choose relevant workspace skills and tools/);
     assert.deepEqual(context.skillActions.map(({ skillId, actionId, context }) => ({ skillId, actionId, context })),
       [{ skillId: 'coordinate-calendar', actionId: 'find-overlap', context: 'schedule' }]);
-    await assert.rejects(call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap', input: { slots: {} } }),
-      { code: 'RESEARCH_SKILL_INPUT' });
-    await assert.rejects(call('skill_action', { skill: 'coordinate-calendar', action: 'read-week' }), { code: 'RESEARCH_SKILL_SCOPE' });
-    assert.equal((await call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap' })).status, 'waiting_evidence');
-    await call('ontology_describe');
-    await call('knowledge_search', { type: 'ResearchQuestion' });
-    const authorization = await call('authorization_check', { action: 'peer.send', resourceId: 'availability' });
-    assert.equal(authorization.status, 'allowed');
-    await call('peer_send', { resourceId: 'availability' });
+    if (!sent.has(role)) {
+      await assert.rejects(call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap', input: { slots: {} } }),
+        { code: 'RESEARCH_SKILL_INPUT' });
+      await assert.rejects(call('skill_action', { skill: 'coordinate-calendar', action: 'read-week' }), { code: 'RESEARCH_SKILL_SCOPE' });
+      assert.equal((await call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap' })).status, 'waiting_evidence');
+      await call('ontology_describe');
+      await call('knowledge_search', { type: 'ResearchQuestion' });
+      const authorization = await call('authorization_check', { action: 'peer.send', resourceId: 'availability' });
+      assert.equal(authorization.status, 'allowed');
+      await call('peer_send', { resourceId: 'availability' });
+      sent.add(role);
+    }
+    if (role !== 'Alice') return;
+    const { result } = await call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap' });
+    if (!result) return;
+    assert.equal((await call('task_status')).task.result, null, 'Two deliveries supply evidence but do not select a result.');
+    assert(result.candidates.length > 1);
+    chosen = result.candidates.at(-1);
+    assert.notDeepEqual(chosen, result.candidates[0]);
+    await assert.rejects(call('task_checkpoint', { status: 'complete', candidate: null }), { code: 'RESEARCH_RESULT_CANDIDATE' });
+    await assert.rejects(call('task_checkpoint', { status: 'complete', candidate: { day: chosen.day, time: '00:00–00:30' } }),
+      { code: 'RESEARCH_RESULT_CANDIDATE' });
+    await call('task_checkpoint', { status: 'complete', candidate: chosen, summary: 'I chose the later shared time.' });
   });
   await engine.start(created.workspaceId, { type: 'schedule', mode: 'native' });
   await drained(engine);
   const workspace = engine.get(created.workspaceId); const task = workspace.tasks[0];
   assert.equal(task.status, 'completed');
   assert.equal(task.result.outcome, 'common_time_found');
+  assert.deepEqual(task.result.meeting, chosen);
   assert.deepEqual(new Set(calls.map(call => call.role)), new Set(['Alice', 'Bob']));
   assert.equal(workspace.messages.filter(message => message.taskId === task.id).length, 2);
   assert.equal(task.result.receipts.length, 2);
   assert(task.result.receipts.every(id => workspace.messages.some(message => message.id === id && message.receipt.status === 'received')));
   assert(workspace.activity.some(event => event.taskId === task.id && event.name === 'skill_action' && event.status === 'completed'
-    && event.details?.result?.result?.meeting?.time === task.result.meeting.time
+    && event.details?.result?.result?.candidates?.some(candidate => candidate.time === task.result.meeting.time)
     && event.details.result.receipts.every(id => task.result.receipts.includes(id))));
   for (const assignment of assignments) {
     await assert.rejects(engine.agentTool(agentTokens[assignment.role], { assignmentId: assignment.assignmentId, name: 'task_status' }),
@@ -84,6 +101,44 @@ test('an invented final model explanation cannot create a receipt or task outcom
   assert.notEqual(workspace.tasks[0].status, 'completed');
   assert.equal(workspace.messages.length, 0);
   assert.equal(workspace.reservations.length, 0);
+});
+
+test('a failed peer run leaves the initiator free to confirm already delivered evidence', async t => {
+  const { engine, created } = await harness(t, async ({ role, workspaceId, call, engine }) => {
+    await call('peer_send', { resourceId: 'availability' });
+    if (role === 'Bob') throw new Error('Peer failed after delivery');
+    const workspace = engine.get(workspaceId);
+    const failed = () => workspace.activity.some(event => event.role === 'Bob' && event.name === 'native_run' && event.status === 'failed');
+    for (let retry = 0; retry < 100 && !failed(); retry++) await new Promise(resolve => setImmediate(resolve));
+    assert(failed());
+    assert.equal((await call('task_status')).task.status, 'running');
+    await call('task_checkpoint', { status: 'complete', candidate: { day: 'Thu', time: '15:30–16:00' } });
+  });
+  await engine.start(created.workspaceId, { type: 'schedule', mode: 'native' });
+  await drained(engine);
+  const [task] = engine.get(created.workspaceId).tasks;
+  assert.equal(task.status, 'completed');
+  assert.equal(task.error, null);
+  assert.equal(task.result.meeting.time, '15:30–16:00');
+});
+
+test('an owner permission question completes after a formal read without creating a draft or disclosure', async t => {
+  const { engine, created } = await harness(t, async ({ role, call }) => {
+    assert.equal(role, 'Alice');
+    const answer = { status: 'complete', readOnly: true, summary: 'The current standard policy covers bounded availability.' };
+    await assert.rejects(call('task_checkpoint', answer), { code: 'RESEARCH_RESULT_EVIDENCE' });
+    const current = await call('authorization_list');
+    assert(current.policies.length > 0);
+    await call('task_checkpoint', answer);
+  });
+  await engine.start(created.workspaceId, { type: 'research_work', mode: 'native', goal: 'Which permissions are in effect for my availability?' });
+  await drained(engine);
+  const workspace = engine.get(created.workspaceId);
+  assert.equal(workspace.tasks[0].status, 'completed');
+  assert.deepEqual(workspace.tasks[0].result, { outcome: 'authorization_reviewed', owner: 'Alice' });
+  assert.equal(workspace.artifacts.length, 0);
+  assert.equal(workspace.messages.length, 0);
+  assert.equal(engine.ledger(workspace, 'Alice').pendingRequests().length, 0);
 });
 
 test('native peers reject same-word alignment and accept task-scoped relations before selecting a report', async t => {
@@ -107,7 +162,17 @@ test('native peers reject same-word alignment and accept task-scoped relations b
     if (status.task.status === 'completed') return;
     if (role === 'Alice') {
       const peerProposal = status.task.proposals.find(proposal => proposal.from === 'Bob' && proposal.status === 'proposed');
-      if (peerProposal) { await call('alignment_accept', { proposalId: peerProposal.id, decision: 'accept', reason: 'The actual received definitions support only the specified presentation and related-evidence conditions.' }); return; }
+      if (peerProposal) await call('alignment_accept', { proposalId: peerProposal.id, decision: 'accept', reason: 'The actual received definitions support only the specified presentation and related-evidence conditions.' });
+      const computed = await call('skill_action', { skill: 'semantic-review', action: 'choose-presentation' });
+      if (computed.result?.ready) {
+        const ready = await call('task_status');
+        assert.equal(ready.task.result, null);
+        assert.deepEqual(ready.resultContract.candidates.map(candidate => candidate.reportId), ['R1', 'R3']);
+        assert.deepEqual(computed.result.candidates.map(candidate => candidate.reportId), ['R1', 'R3']);
+        await assert.rejects(call('task_checkpoint', { status: 'complete', candidate: { reportId: 'unknown-report' } }), { code: 'RESEARCH_RESULT_CANDIDATE' });
+        await call('task_checkpoint', { status: 'complete', candidate: computed.result.candidates[1] });
+        return;
+      }
       if (status.task.proposals.some(proposal => proposal.from === 'Alice')) return;
       await call('alignment_propose', { mappings: [{ id: 'same-label-hypothesis', source: 'alice:OntologyAlignmentTopic', target: 'bob:MentalModelAlignmentTopic', relation: 'exact', reason: 'A deliberately incomplete lexical hypothesis to be reviewed by the peer.' }] });
       proposalReady();
@@ -125,6 +190,8 @@ test('native peers reject same-word alignment and accept task-scoped relations b
     ] });
     await call('peer_send', { resourceId: 'report-interests' });
   });
+  const bob = engine.get(created.workspaceId).profiles.Bob;
+  bob.reportAnnotations.find(record => record.reportId === 'R1').topicIds.push(bob.interests[0]);
   await engine.start(created.workspaceId, { type: 'select_presentation', mode: 'native' });
   await drained(engine);
   const workspace = engine.get(created.workspaceId); const task = workspace.tasks[0];
@@ -191,7 +258,10 @@ test('native disclosure pauses for a narrowed owner grant, resumes, then indepen
       await call('task_checkpoint', { status: 'needs_owner', summary: 'The final venue form is ready for owner approval.' });
       return;
     }
-    await call('reservation_submit', { resourceId: form.id, venueId: 'room-a' });
+    const receipt = await call('reservation_submit', { resourceId: form.id, venueId: 'room-a' });
+    assert.equal((await call('task_status')).task.result, null);
+    await assert.rejects(call('task_checkpoint', { status: 'complete', candidate: { operationId: 'unverified' } }), { code: 'RESEARCH_RESULT_EVIDENCE' });
+    await call('task_checkpoint', { status: 'complete', candidate: { operationId: receipt.operationId, artifactId: agenda.id } });
   });
   await engine.start(created.workspaceId, { type: 'prepare_discussion', mode: 'native' });
   await drained(engine);

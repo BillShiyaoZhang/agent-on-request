@@ -1,7 +1,7 @@
 ---
 name: cross-domain-brief
 description: Translate HCI research into partner-facing questions and design suggestions without equating unrelated domain terms.
-version: 2.1.0
+version: 2.2.0
 metadata:
   hermes:
     category: research
@@ -32,9 +32,9 @@ Use knowledge_record when the owner asks to maintain research memory: submit typ
 
 ## Shape a discussion agenda
 
-In a joint discussion task, begin with the audience, HCI questions and source limitations recorded in `task_status`. Work from public or received approved material. Use `artifact_prepare` with `kind: "agenda"`, plain text fields, and actual received message or receipt IDs in `sourceRefs`. Keep Alice's underlying claims and your design suggestions distinguishable. For agenda delivery, use the current approved fields and refer to the actual receipt through `agent-collaboration`.
+Use the audience and HCI questions to shape the agenda. Distinguish Alice's evidence from your design suggestions. A local `agenda` artifact should contain plain-text discussion topics and cite relevant delivered material by message or receipt ID. Bring the owner's chosen disclosure scope into any outgoing version.
 
-`skill_action({skill: "cross-domain-brief", action: "review-agenda"})` tests whether your agenda is grounded and whether approved fields of the current version have arrived. If a venue booking is in scope, use `reserve-resource` to identify your role and the exact booking approval. An ordinary shared agenda can conclude on its own delivery receipt.
+When you initiated the task, finish a plan with `task_checkpoint` status `complete` and a candidate with the chosen, delivered agenda's `artifactId`. For a booking, the candidate must include the authorized and confirmed `operationId`, plus the agenda's `artifactId` if the agenda is verified. When Alice initiated the task, contribute evidence and let her report the verified outcome.
 
 ## Verification
 

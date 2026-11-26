@@ -60,8 +60,8 @@ const labels = {
 
 const prompts = {
   schedule: ['请和 Bob 找到双方方便的时间，约一次 30 分钟的学术讨论。', 'Find a 30-minute slot that works for both of us and arrange a research discussion with Bob.'],
-  select_presentation: ['请和 Bob 比较各自的研究兴趣和术语，选一场双方都想参加的报告。', 'Compare our research interests and terms with Bob and choose a talk we both want to attend.'],
-  prepare_discussion: ['请和 Bob 筹备研究讨论。请他准备一份未公开研究材料的分享方案，由他的主人决定范围，再依据实际交换的内容拟定议程。提交场地预约前先征询主人。', 'Prepare a research discussion with Bob. Ask him to propose a private research material for his owner to review, then use what is actually shared to prepare the agenda. Ask the owner before submitting a room booking.'],
+  select_presentation: ['请和 Bob 一起选一场双方都想参加的会议报告，告诉我选哪一场和理由。', 'Choose a conference talk that Bob and I both want to attend, and tell me which talk you chose and why.'],
+  prepare_discussion: ['请和 Bob 筹备一场研究讨论，拟定有来源的议程，并预约一个合适的场地。未公开资料由各自的主人决定分享范围，提交预约前请我确认。', 'Plan a research discussion with Bob, draft an agenda grounded in sources, and book a suitable room. Each owner decides what unpublished material can be shared. Ask me before submitting the booking.'],
 };
 
 const defaultChinese = {
@@ -224,7 +224,8 @@ function scheduleScope({ durationMinutes, timeWindow } = {}, { lang, t }) {
     dates, dates ? timeWindow.timeZone : ''].filter(Boolean).join(' · ');
 }
 
-const receivedCollaboration = entry => entry.kind === 'message' && entry.name === 'collaboration_request'
+const receivedCollaboration = entry => entry.kind === 'message' && (entry.name === 'collaboration_request'
+  || entry.name === 'peer_send' && ['collaboration_request', 'peer_request'].includes(entry.details?.requestKind))
   && entry.status === 'received' && ROLES.includes(entry.from) && ROLES.includes(entry.to);
 const receivedInquiry = entry => entry.kind === 'message' && entry.name === 'capability_inquiry'
   && entry.status === 'received' && ROLES.includes(entry.from) && ROLES.includes(entry.to);
@@ -246,6 +247,7 @@ function activityLabel(entry, state, i18n) {
   const task = arr(state.tasks).find(item => item.id === entry.taskId);
   if (receivedCollaboration(entry)) {
     const details = entry.details ?? {};
+    if (entry.name === 'peer_send') return describeActivity(entry, { lang });
     const workflow = details.workflow ?? task?.type;
     const schedule = workflow === 'schedule' ? scheduleScope({ ...task, ...details }, i18n) : '';
     return {

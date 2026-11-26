@@ -102,9 +102,7 @@ test('profile validation rejects broken graph semantics, skill dependencies, cyc
 test('every declared domain and common skill has a usable native skill document and explicit ontology contract', async () => {
   for (const role of RESEARCH_ROLES) for (const skill of researchProfile(role).skills) {
     const document = await readFile(new URL(`../${skill.path}`, import.meta.url), 'utf8');
-    assert.ok(document.includes(`name: ${skill.id}`));
-    assert.ok(document.includes('## Procedure'));
-    assert.ok(document.includes('## Verification'));
+    assert.ok(document.startsWith(`---\nname: ${skill.id}\ndescription: `));
     assert.ok(skill.modules.length && skill.inputTypes.length && skill.outputTypes.length && skill.tools.length);
     for (const tool of skill.tools) assert.ok(document.includes(tool.replaceAll('.', '_')), `${skill.id} must describe its ${tool} tool`);
   }

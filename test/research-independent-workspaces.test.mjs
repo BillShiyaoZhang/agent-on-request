@@ -262,6 +262,7 @@ test('later tasks retain knowledge actually received in this audience without ac
   const proposal = await engine.tool(w.id, selected.id, 'Alice', 'alignment_propose', { mappings: [mapping()] });
   await engine.tool(w.id, selected.id, 'Bob', 'alignment_accept', { proposalId: proposal.id, decision: 'accept' });
   await send(engine, w, selected, 'Alice', 'report-interests'); await send(engine, w, selected, 'Bob', 'report-interests');
+  await engine.tool(w.id, selected.id, 'Alice', 'task_checkpoint', { status: 'complete', candidate: { reportId: 'R3' } });
   assert.equal(selected.status, 'completed');
   const previous = w.messages.find(message => message.from === 'Bob' && message.resourceId === 'working-ontology');
   await engine.start(w.id, { type: 'prepare_discussion', mode: 'controlled' });

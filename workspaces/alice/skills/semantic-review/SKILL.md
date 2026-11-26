@@ -1,7 +1,7 @@
 ---
 name: semantic-review
 description: Inspect researched ontology artifacts and mapping candidates; retain definitions, counterexamples and review scope.
-version: 2.1.0
+version: 2.2.0
 metadata:
   hermes:
     category: research
@@ -32,9 +32,9 @@ Use knowledge_record when the owner asks to maintain research memory: submit typ
 
 ## Choose a shared presentation
 
-Use the public program and your own research interests or annotations to explain your choices. Share the scoped `report-interests` resource with the local presentation record type, and exchange the `working-ontology` needed to interpret those terms. Use `authorization-memory` before disclosure and `agent-collaboration` to inspect the actual received definitions. Propose or review a correspondence between the two agents' presentation record types based on those definitions. Keep topic alignment distinct from proof that the report records mean the same thing.
+Compare interpretations using the scoped `report-interests` and the `working-ontology` definitions actually received. Topic overlap helps explain relevance. An accepted correspondence establishes which presentation record types are comparable.
 
-When both accepted record types and the received lists are available, `skill_action({skill: "semantic-review", action: "choose-presentation"})` tests the accepted alignment and finds the first shared report in program order. `task_status` provides the verified outcome and receipts.
+`skill_action` with `semantic-review` and `choose-presentation` can show the public program candidates both partners expressed interest in under an accepted mapping. Choose a candidate using the owner's question, constraints and evidence. As the initiator, use `task_checkpoint` with status `complete` and a candidate containing the chosen `reportId`. Use `candidate: null` when the reviewed lists have no shared report. Cite the evidence in your explanation.
 
 ## Verification
 

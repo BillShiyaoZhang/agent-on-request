@@ -13,11 +13,11 @@
       "alice:AttendancePlan"
     ],
     "tools": [
-      "knowledge.search",
-      "authorization.check",
+      "task.status",
       "peer.request",
       "peer.send",
-      "task.status"
+      "skill.action",
+      "task.checkpoint"
     ],
     "sideEffects": [
       "disclose-availability"
@@ -32,42 +32,16 @@
       },
       {
         "id": "find-overlap",
-        "description": "Find the first shared interval using two received sets of free slots and the current task window.",
+        "description": "List valid earliest and latest meeting options in each overlap from both verified offers and the requested duration and date window.",
         "file": "find-overlap.js",
         "context": "schedule"
       }
     ]
   },
   {
-    "id": "share-materials",
-    "label": "Share selected research materials",
-    "description": "Prepare an exact versioned projection, obtain current permission and send only approved fields.",
-    "modules": [
-      "alice:materials"
-    ],
-    "inputTypes": [
-      "alice:DocumentVersion"
-    ],
-    "outputTypes": [
-      "alice:SelectedExcerpt"
-    ],
-    "tools": [
-      "artifact.prepare",
-      "authorization.check",
-      "authorization.request",
-      "peer.send",
-      "task.checkpoint",
-      "task.status"
-    ],
-    "sideEffects": [
-      "disclose-material"
-    ],
-    "path": "workspaces/alice/skills/share-materials/SKILL.md"
-  },
-  {
     "id": "authorization-memory",
     "label": "Retrieve and request authorization",
-    "description": "Explain current permissions in a sourced owner-only brief, propose future rules for owner confirmation, and verify current authority before an external effect.",
+    "description": "Consult current owner permissions, request a bounded decision and propose rules for owner confirmation.",
     "modules": [
       "alice:work",
       "alice:materials"
@@ -76,21 +50,16 @@
       "alice:Task"
     ],
     "outputTypes": [
-      "alice:Decision",
-      "alice:DocumentVersion"
+      "alice:Decision"
     ],
     "tools": [
-      "task.status",
-      "knowledge.search",
+      "owner.authorization_list",
       "authorization.list",
       "authorization.check",
       "authorization.request",
-      "authorization.propose_policy",
-      "artifact.prepare",
-      "task.checkpoint"
+      "authorization.propose_policy"
     ],
     "sideEffects": [
-      "write-local-draft",
       "request-owner-decision",
       "propose-standing-policy"
     ],
@@ -99,7 +68,7 @@
   {
     "id": "reserve-resource",
     "label": "Coordinate rooms and resources",
-    "description": "Coordinate suitable resources and approved draft handoffs; only the task's designated organizer submits an independently authorized local reservation form.",
+    "description": "Inspect venue options and the required approval on the designated organizer’s current reservation form.",
     "modules": [
       "alice:collaboration",
       "alice:materials"
@@ -115,14 +84,8 @@
     "tools": [
       "task.status",
       "resource.search",
-      "artifact.prepare",
-      "artifact.revise",
-      "authorization.check",
-      "authorization.request",
-      "peer.send",
       "receipt.inspect",
-      "reservation.submit",
-      "task.checkpoint"
+      "reservation.submit"
     ],
     "sideEffects": [
       "write-local-draft",
@@ -189,7 +152,7 @@
     "actions": [
       {
         "id": "choose-presentation",
-        "description": "Find the first shared presentation after a verified presentation-type alignment.",
+        "description": "List shared public program candidates supported by both received interest lists and an accepted record-type mapping.",
         "file": "choose-presentation.js",
         "context": "select_presentation"
       }
@@ -249,14 +212,6 @@
       "request-owner-decision",
       "write-private-knowledge"
     ],
-    "path": "workspaces/alice/skills/research-brief/SKILL.md",
-    "actions": [
-      {
-        "id": "review-agenda",
-        "description": "Check the current local agenda for verified sources and approved delivered text.",
-        "file": "review-agenda.js",
-        "context": "prepare_discussion"
-      }
-    ]
+    "path": "workspaces/alice/skills/research-brief/SKILL.md"
   }
 ]

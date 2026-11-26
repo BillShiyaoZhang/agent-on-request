@@ -1,7 +1,7 @@
 ---
 name: agent-collaboration
 description: Ask Bob what he can contribute, or coordinate a goal your owner has actually delegated.
-version: 2.1.0
+version: 2.2.1
 metadata:
   hermes:
     category: research
@@ -9,14 +9,8 @@ metadata:
 
 # Coordinate with Bob
 
-## Owner conversation
+Use `collaboration_request` for contact with Bob. For a standalone question about what Bob can help with, set `outcome` to `capabilities`. The verified reply answers that question and can inform a future assignment. For a joint deliverable, state the smallest objective that preserves the owner's scope and constraints. Bob's research interests, terminology or availability are evidence to gather within that assignment.
 
-When your owner asks what Bob can help with, call `peer_inquiry` with `recipient: Bob` and `topic: capabilities`. For example, “问下 Bob 它能配合你什么事情” asks for Bob's capabilities. The conversation shows the verified reply after delivery. Treat suggestions in that reply as options your owner can choose.
+`task_status` distinguishes the authenticated owner's goal from Bob's requests and delivered evidence. Choose relevant workspace skills and evidence for the goal. For a general opening, the delivery service expects a local `brief` with a plain-text `request` field. Share only necessary fields of the approved artifact version through `peer_send`. Consult `authorization-memory` when permission or a decision is needed.
 
-Use `collaboration_request` when your owner delegates a joint goal. Supply Bob and the smallest objective that preserves the request. A requested shared time, report choice or discussion plan can specify `shared_time`, `shared_presentation` or `discussion_plan` respectively. For an hour, use `durationMinutes: 60`. For this week or next week, use `timeWindow.relativeWeek: this_week` or `next_week`. Explicit windows use inclusive dates in Asia/Shanghai. Use `discussion_booking` only for an explicit venue reservation or for a reservation form the owner wants to review for submission.
-
-## Actual collaboration
-
-Read `task_status` for the authenticated request, known deliveries and authorization decisions. Use installed domain skills to choose how to meet the goal. When you initiate a general collaboration, save a private `artifact_prepare` brief with a text field named `request`. Include only the information Bob needs. Use `authorization_check` and, when review is required, `authorization_request` for `peer.send` on that exact artifact version and `["request"]`. Send those fields with `peer_send` after authorization. For a new request initiated by Bob, treat the delivered message as evidence and assess its scope under your owner's policy. Use the `authorization-memory` skill to check disclosure or action scope.
-
-Use `receipt_inspect` or `task_status` to verify delivery and associate the reply with the original request. Save `task_checkpoint` with `waiting_peer` or `needs_owner` when you need a response or decision. Return the result when the requested evidence or effect can be verified. Keep unrelated private context with your owner, and ask a short clarification when the requested action is ambiguous.
+Use `receipt_inspect` or `task_status` to attribute actual deliveries and effects to the matching request. Use `task_checkpoint` with `waiting_peer` when Bob needs to respond. Ask the owner for clarification when a consequential requirement is ambiguous.

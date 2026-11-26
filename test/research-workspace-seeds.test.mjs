@@ -7,6 +7,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { matchesResearchPresentationSeed, researchProfile, researchSeedHash, researchWorkspaceManifest, researchConference, validateResearchProfile } from '../src/research-profiles.mjs';
 import { hashPayload } from '../src/runtime-helpers.mjs';
+import { loadWorkspaceSkillActions } from '../src/workspace-skill-actions.mjs';
 
 async function isolatedRole(t, role, { withScenario = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'research-role-seed-'));
@@ -34,7 +35,7 @@ test('each researcher initializes from only its own complete workspace without p
     const { module } = await isolatedRole(t, role);
     const profile = module.researchProfile(role);
     assert.deepEqual(validateResearchProfile(profile), { valid: true, errors: [] });
-    assert.equal(profile.skills.length, 8);
+    assert.equal(profile.skills.length, 7);
     assert.ok(profile.ontology.modules.some(item => item.id.endsWith(':personal')));
     assert.equal(profile.seed.hash, researchSeedHash(role));
     assert.equal(profile.seed.scenarioHash, undefined);
@@ -133,7 +134,7 @@ test('each role can publish a subset of its configured skills independently of i
   manifest.publishedSkillIds = ['semantic-review'];
   await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
   assert.deepEqual(module.researchProfile('Alice').publishedSkillIds, ['semantic-review']);
-  assert.equal(module.researchProfile('Alice').skills.length, 8);
+  assert.equal(module.researchProfile('Alice').skills.length, 7);
   manifest.publishedSkillIds = ['organize-user-study'];
   await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
   assert.throws(() => module.researchProfile('Alice'), error => error.code === 'RESEARCH_WORKSPACE_MANIFEST' && /Published skill IDs/.test(error.message));
@@ -198,6 +199,32 @@ test('reviewed skill actions use the selected role and context with isolated JSO
   assert.throws(() => loadWorkspaceSkillActions('Bob'), { code: 'RESEARCH_WORKSPACE' });
   await writeFile(script, 'function run() { return "changed"; }');
   assert.throws(() => loadWorkspaceSkillActions('Alice'), { code: 'RESEARCH_WORKSPACE_MANIFEST' });
+});
+
+test('reviewed workspace actions offer multiple eligible choices and preserve the Guided default', () => {
+  const timeWindow = { startDate: '2026-11-26', endDate: '2026-11-28' };
+  const friday = { day: 'Fri', date: '2026-11-27', time: '13:00–16:00', status: 'Free' };
+  const slots = {
+    Alice: [friday, { ...friday, date: '2026-12-04' }],
+    Bob: [{ ...friday, time: '13:30–16:00' }, { ...friday, status: 'Busy' }],
+  };
+  const reportInput = {
+    recordTypes: { Alice: 'alice:Report', Bob: 'bob:Presentation' },
+    reportIds: { Alice: ['talk-a', 'talk-c', 'talk-b'], Bob: ['talk-b', 'talk-c'] },
+    programIds: ['talk-a', 'talk-b', 'talk-c'],
+    mappings: [{ source: 'alice:Report', target: 'bob:Presentation', relation: 'close' }],
+  };
+  for (const role of ['Alice', 'Bob']) {
+    const registry = loadWorkspaceSkillActions(role);
+    const meeting = registry.run('coordinate-calendar', 'find-overlap', { slots, durationMinutes: 60, timeWindow }, 'schedule');
+    const earliest = { day: friday.day, date: friday.date, time: '13:30–14:30' };
+    assert.deepEqual(meeting, { meeting: earliest, candidates: [earliest, { ...earliest, time: '15:00–16:00' }] });
+    const skill = role === 'Alice' ? 'semantic-review' : 'synthesize-findings';
+    const choose = input => registry.run(skill, 'choose-presentation', input, 'select_presentation');
+    assert.deepEqual(choose(reportInput), { ready: true, reportId: 'talk-b', candidates: [{ reportId: 'talk-b' }, { reportId: 'talk-c' }] });
+    assert.deepEqual(choose({ ...reportInput, mappings: [] }), { ready: false, reportId: null, candidates: [] });
+    assert.equal(registry.list('prepare_discussion').length, 0);
+  }
 });
 
 test('an action cannot reference source outside its own skill folder', async t => {
