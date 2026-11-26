@@ -322,6 +322,1213 @@
       "source": "synthetic:bob:research-fixture:2.0.0",
       "version": "1",
       "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-planner",
+      "type": "bob:SourceRecord",
+      "label": "个人计划与承诺记事本 / Owner’s planner",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-move",
+      "type": "bob:SourceRecord",
+      "label": "搬家交接和地址确认记录 / Move handover and address confirmation",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-care",
+      "type": "bob:SourceRecord",
+      "label": "家人确认与宠物照护日志 / Household replies and pet care log",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-equipment",
+      "type": "bob:SourceRecord",
+      "label": "净水壶说明书及维护日志 / Water filter manual and maintenance log",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-travel",
+      "type": "bob:SourceRecord",
+      "label": "苏州行程与预订确认单 / Suzhou itinerary and booking confirmations",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-food",
+      "type": "bob:SourceRecord",
+      "label": "家庭采购小票和库存清单 / Household receipts and pantry inventory",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-wellbeing",
+      "type": "bob:SourceRecord",
+      "label": "预约回执与运动打卡 / Appointment receipts and activity log",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-admin",
+      "type": "bob:SourceRecord",
+      "label": "账单、会员和证件续期通知 / Bills, membership and renewal notices",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-learning",
+      "type": "bob:SourceRecord",
+      "label": "个人学习与创作日志 / Learning and creative journal",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-leisure",
+      "type": "bob:SourceRecord",
+      "label": "书影音和社区活动清单 / Reading, viewing and community log",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:life-source-work",
+      "type": "bob:SourceRecord",
+      "label": "社区步行观察项目笔记 / Neighborhood mobility field notes",
+      "properties": {
+        "kind": "fictional owner record",
+        "synthetic": true
+      },
+      "source": "synthetic:bob:everyday-fixture:2026-11-26",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:household-riverwalk",
+      "type": "bob:Household",
+      "label": "滨河家庭 / Riverwalk household",
+      "properties": {},
+      "source": "bob:life-source-move",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:person-mei",
+      "type": "bob:Person",
+      "label": "林美 / Mei Lin",
+      "properties": {
+        "displayName": "林美 (Mei Lin)"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:person-rui",
+      "type": "bob:Person",
+      "label": "陈睿 / Rui Chen",
+      "properties": {
+        "displayName": "陈睿 (Rui Chen)"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:pet-doudou",
+      "type": "bob:Pet",
+      "label": "豆豆 / Doudou the cat",
+      "properties": {
+        "species": "cat"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:relationship-mei",
+      "type": "bob:PersonalRelationship",
+      "label": "姐姐林美 / Bob’s sister Mei",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-10-12",
+        "summary": "Mei is Bob’s older sister and sometimes helps care for Doudou.",
+        "kind": "older sister",
+        "effectiveFrom": "2026-10-12"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:relationship-rui",
+      "type": "bob:PersonalRelationship",
+      "label": "同住伴侣陈睿 / Bob’s partner Rui",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-10-12",
+        "summary": "Rui and Bob share ordinary household errands.",
+        "kind": "partner",
+        "effectiveFrom": "2026-10-12"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:home-cedar",
+      "type": "bob:Home",
+      "label": "杉庭旧居 / Cedar Court flat",
+      "properties": {
+        "address": "10 Maple Lane, Cedar Court (fictional)"
+      },
+      "source": "bob:life-source-move",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:home-riverwalk",
+      "type": "bob:Home",
+      "label": "滨河新居 / Riverwalk flat",
+      "properties": {
+        "address": "28 Willow Quay, Riverwalk Court (fictional)"
+      },
+      "source": "bob:life-source-move",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:residence-cedar",
+      "type": "bob:Residence",
+      "label": "搬家前的旧住址 / Previous Cedar Court residence",
+      "properties": {
+        "state": "superseded",
+        "recordedAt": "2026-10-31",
+        "summary": "The Cedar Court flat was the previous household residence.",
+        "effectiveFrom": "2026-10-12",
+        "effectiveUntil": "2026-11-01"
+      },
+      "source": "bob:life-source-move",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:residence-current",
+      "type": "bob:Residence",
+      "label": "搬家后的现住址 / Current Riverwalk residence",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-11-01",
+        "summary": "Bob and Rui moved their household to Riverwalk Court.",
+        "effectiveFrom": "2026-11-01"
+      },
+      "source": "bob:life-source-move",
+      "version": "2",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:move-riverwalk",
+      "type": "bob:Move",
+      "label": "搬到滨河新居 / Move to Riverwalk Court",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-01",
+        "summary": "The last boxes arrived and the household took possession on 1 November."
+      },
+      "source": "bob:life-source-move",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-move",
+      "type": "bob:DatedInterval",
+      "label": "11 月 1 日搬家 / Move-in window",
+      "properties": {
+        "startAt": "2026-11-01T09:00:00+08:00",
+        "endAt": "2026-11-01T13:00:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-move",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:water-filter",
+      "type": "bob:Equipment",
+      "label": "净水壶 / Alder Flow water filter",
+      "properties": {
+        "model": "Alder Flow AF-210"
+      },
+      "source": "bob:life-source-equipment",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:filter-af-cf2",
+      "type": "bob:Part",
+      "label": "净水壶滤芯 / AF-CF2 water filter cartridge",
+      "properties": {
+        "model": "AF-CF2"
+      },
+      "source": "bob:life-source-equipment",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:filter-manual",
+      "type": "bob:Document",
+      "label": "净水壶说明书 / AF-210 water filter manual",
+      "properties": {
+        "title": "净水壶说明书 / AF-210 water filter manual"
+      },
+      "source": "bob:life-source-equipment",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:filter-manual-v2",
+      "type": "bob:DocumentVersion",
+      "label": "AF-210 说明书第 2 版 / AF-210 manual revision 2",
+      "properties": {
+        "version": "2",
+        "summary": "The AF-210 uses AF-CF2 cartridges. This edition corrects the model printed on an earlier draft."
+      },
+      "source": "bob:life-source-equipment",
+      "version": "2",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:filter-maintenance-oct",
+      "type": "bob:MaintenanceRecord",
+      "label": "10 月净水壶滤芯更换 / October filter cartridge replacement",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-10-17",
+        "summary": "Replaced the AF-CF2 cartridge at the old flat during the October maintenance pass."
+      },
+      "source": "bob:life-source-equipment",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:filter-maintenance-nov",
+      "type": "bob:MaintenanceRecord",
+      "label": "11 月净水壶滤芯更换 / Latest water filter cartridge replacement",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-22",
+        "summary": "Installed an AF-CF2 cartridge in the AF-210 at Riverwalk Court. Check the cartridge again on 20 December.",
+        "dueOn": "2026-12-20"
+      },
+      "source": "bob:life-source-equipment",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:filter-warranty",
+      "type": "bob:Warranty",
+      "label": "净水壶保修 / AF-210 warranty",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-10-12",
+        "summary": "The pump body is covered through 14 October 2027. Consumable cartridges are excluded.",
+        "effectiveFrom": "2026-10-15",
+        "effectiveUntil": "2027-10-15"
+      },
+      "source": "bob:life-source-equipment",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-suzhou",
+      "type": "bob:Place",
+      "label": "苏州 / Suzhou",
+      "properties": {},
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-shanghai-station",
+      "type": "bob:Place",
+      "label": "上海站 / Shanghai Railway Station",
+      "properties": {},
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-suzhou-station",
+      "type": "bob:Place",
+      "label": "苏州站 / Suzhou Railway Station",
+      "properties": {},
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-reedbank-hotel",
+      "type": "bob:Place",
+      "label": "芦岸旅店 / Reedbank Hotel (fictional)",
+      "properties": {},
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:task-pretrip-checks",
+      "type": "bob:Task",
+      "label": "苏州出差行前检查 / Suzhou pre-trip checklist",
+      "properties": {
+        "state": "open",
+        "deadline": "2026-12-02"
+      },
+      "source": "bob:life-source-planner",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:trip-suzhou",
+      "type": "bob:Trip",
+      "label": "苏州出差 / Suzhou work trip",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-18",
+        "summary": "A short field visit in Suzhou, from Thursday 3 December through Sunday 6 December."
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-suzhou",
+      "type": "bob:DatedInterval",
+      "label": "12 月 3–6 日 / Suzhou trip dates",
+      "properties": {
+        "startAt": "2026-12-03T08:10:00+08:00",
+        "endAt": "2026-12-06T18:20:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:leg-suzhou-out",
+      "type": "bob:JourneyLeg",
+      "label": "上海到苏州 / Outbound train to Suzhou",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-18",
+        "summary": "Confirmed morning train; depart Shanghai Railway Station at 08:10 on 3 December.",
+        "mode": "train"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-suzhou-out",
+      "type": "bob:DatedInterval",
+      "label": "去程时间 / Outbound departure and arrival",
+      "properties": {
+        "startAt": "2026-12-03T08:10:00+08:00",
+        "endAt": "2026-12-03T08:50:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:leg-suzhou-back",
+      "type": "bob:JourneyLeg",
+      "label": "苏州回上海 / Return train from Suzhou",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-18",
+        "summary": "Confirmed return on Sunday 6 December, arriving at 18:20.",
+        "mode": "train"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-suzhou-back",
+      "type": "bob:DatedInterval",
+      "label": "返程时间 / Return departure and arrival",
+      "properties": {
+        "startAt": "2026-12-06T17:35:00+08:00",
+        "endAt": "2026-12-06T18:20:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:booking-suzhou-hotel",
+      "type": "bob:TravelBooking",
+      "label": "芦岸旅店预订 / Reedbank Hotel booking",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-20",
+        "summary": "Three fictional nights; check-in 3 December, checkout 6 December.",
+        "reference": "DEMO-SUZHOU-STAY",
+        "effectiveFrom": "2026-12-03",
+        "effectiveUntil": "2026-12-06"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:care-doudou-suzhou",
+      "type": "bob:CarePlan",
+      "label": "苏州出差期间喂猫 / Doudou care during Suzhou trip",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-23",
+        "summary": "Mei confirmed morning visits to feed Doudou on 4, 5 and 6 December. Rui covers the evening feeds. Both are household arrangements, not completed visits.",
+        "effectiveFrom": "2026-12-04",
+        "effectiveUntil": "2026-12-07"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:care-doudou-evenings",
+      "type": "bob:CarePlan",
+      "label": "豆豆晚间照护 / Doudou’s evening care",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-24",
+        "summary": "Rui confirmed evening visits on 4–6 December.",
+        "effectiveFrom": "2026-12-04",
+        "effectiveUntil": "2026-12-07"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:care-doudou-dec3-evening",
+      "type": "bob:CarePlan",
+      "label": "12 月 3 日晚间喂猫待确认 / Doudou care on the first evening",
+      "properties": {
+        "state": "pending",
+        "recordedAt": "2026-11-25",
+        "summary": "The first evening feed is still open. The confirmed family visits start on 4 December.",
+        "dueOn": "2026-12-03"
+      },
+      "source": "bob:life-source-care",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:calendar-suzhou-departure",
+      "type": "bob:CalendarEvent",
+      "label": "苏州出差去程日历 / Suzhou departure calendar entry",
+      "properties": {
+        "status": "Busy",
+        "title": "Suzhou outbound train"
+      },
+      "source": "bob:life-source-travel",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:subscription-reading-club-old",
+      "type": "bob:Subscription",
+      "label": "读书会员旧账单地址 / Previous Reading Club subscription address",
+      "properties": {
+        "state": "superseded",
+        "recordedAt": "2026-10-20",
+        "summary": "Older Reading Club membership record with the Cedar Court billing address.",
+        "provider": "Blue Reed Reading Club",
+        "amount": 68,
+        "currency": "CNY",
+        "effectiveFrom": "2026-10-12",
+        "effectiveUntil": "2026-11-04"
+      },
+      "source": "bob:life-source-admin",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:subscription-reading-club",
+      "type": "bob:Subscription",
+      "label": "读书会员当前账单地址 / Current Reading Club subscription address",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-11-04",
+        "summary": "Blue Reed Reading Club confirmed the change to the Riverwalk Court billing address.",
+        "provider": "Blue Reed Reading Club",
+        "amount": 68,
+        "currency": "CNY",
+        "effectiveFrom": "2026-11-04"
+      },
+      "source": "bob:life-source-admin",
+      "version": "2",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:bill-reading-club-nov",
+      "type": "bob:Bill",
+      "label": "11 月读书会员账单 / November Reading Club bill",
+      "properties": {
+        "state": "paid",
+        "recordedAt": "2026-11-04",
+        "summary": "CNY 68 for the November membership period, settled on 4 November.",
+        "amount": 68,
+        "currency": "CNY",
+        "dueOn": "2026-11-04"
+      },
+      "source": "bob:life-source-admin",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:payment-reading-club-nov",
+      "type": "bob:Payment",
+      "label": "11 月读书会员已付款 / November Reading Club payment",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-04",
+        "summary": "The fictional statement confirms settlement for November.",
+        "amount": 68,
+        "currency": "CNY"
+      },
+      "source": "bob:life-source-admin",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:bill-reading-club-dec",
+      "type": "bob:Bill",
+      "label": "12 月读书会员续费 / December Reading Club renewal bill",
+      "properties": {
+        "state": "pending",
+        "recordedAt": "2026-11-21",
+        "summary": "CNY 68 due 4 December during the Suzhou trip. No December payment is recorded.",
+        "amount": 68,
+        "currency": "CNY",
+        "dueOn": "2026-12-04"
+      },
+      "source": "bob:life-source-admin",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:riverwalk-library-card",
+      "type": "bob:Document",
+      "label": "滨河社区图书证 / Riverwalk community library card",
+      "properties": {
+        "title": "滨河社区图书证 / Riverwalk community library card"
+      },
+      "source": "bob:life-source-admin",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:renew-library-card",
+      "type": "bob:DocumentRenewal",
+      "label": "图书证续期 / Library card renewal",
+      "properties": {
+        "state": "pending",
+        "recordedAt": "2026-11-22",
+        "summary": "The community library card is due for renewal on 5 December. There is no renewal confirmation yet.",
+        "dueOn": "2026-12-05"
+      },
+      "source": "bob:life-source-admin",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:food-oat-milk",
+      "type": "bob:FoodItem",
+      "label": "无糖燕麦奶 / Unsweetened oat milk",
+      "properties": {},
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:food-tofu",
+      "type": "bob:FoodItem",
+      "label": "豆腐 / Tofu",
+      "properties": {},
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:food-noodles",
+      "type": "bob:FoodItem",
+      "label": "干面条 / Dry noodles",
+      "properties": {},
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:preference-oat-milk",
+      "type": "bob:DietPreference",
+      "label": "家庭咖啡偏好 / Coffee preference at home",
+      "properties": {
+        "value": "Bob prefers unsweetened oat milk in coffee when available.",
+        "strength": "preference"
+      },
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:purchase-pantry-nov8",
+      "type": "bob:Purchase",
+      "label": "11 月 8 日食品采购 / 8 November grocery purchase",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-08",
+        "summary": "Bought two cartons of oat milk and a package of dry noodles after the move.",
+        "amount": 42,
+        "currency": "CNY"
+      },
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:stock-oat-milk-nov8",
+      "type": "bob:StockRecord",
+      "label": "旧燕麦奶库存 / Previous oat milk inventory",
+      "properties": {
+        "state": "superseded",
+        "recordedAt": "2026-11-08",
+        "summary": "Two unopened cartons after the grocery trip.",
+        "quantity": 2,
+        "unit": "cartons",
+        "effectiveFrom": "2026-11-08",
+        "effectiveUntil": "2026-11-25"
+      },
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:stock-oat-milk-current",
+      "type": "bob:StockRecord",
+      "label": "当前燕麦奶库存 / Current oat milk inventory",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-11-25",
+        "summary": "One unopened carton left at Riverwalk Court.",
+        "quantity": 1,
+        "unit": "carton",
+        "effectiveFrom": "2026-11-25"
+      },
+      "source": "bob:life-source-food",
+      "version": "2",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:meal-tofu-nov14",
+      "type": "bob:Meal",
+      "label": "豆腐面晚餐 / Tofu noodle dinner",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-14",
+        "summary": "Bob and Rui made tofu noodles at home on 14 November."
+      },
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:meal-home-nov29",
+      "type": "bob:Meal",
+      "label": "周日家常晚餐 / Sunday dinner at home",
+      "properties": {
+        "state": "planned",
+        "recordedAt": "2026-11-25",
+        "summary": "Plan tofu noodles again on 29 November if tofu is available.",
+        "dueOn": "2026-11-29"
+      },
+      "source": "bob:life-source-food",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-willow-clinic",
+      "type": "bob:Place",
+      "label": "柳岸社区门诊 / Willow Community Clinic (fictional)",
+      "properties": {},
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-river-park",
+      "type": "bob:Place",
+      "label": "滨河公园 / Riverwalk Park",
+      "properties": {},
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:appointment-dental-nov10",
+      "type": "bob:Appointment",
+      "label": "11 月牙齿清洁预约 / November dental cleaning",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-10",
+        "summary": "The 10 November cleaning appointment was attended.",
+        "purpose": "Routine dental cleaning"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-dental-nov10",
+      "type": "bob:DatedInterval",
+      "label": "11 月 10 日牙齿清洁 / Dental visit time",
+      "properties": {
+        "startAt": "2026-11-10T18:30:00+08:00",
+        "endAt": "2026-11-10T19:10:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:appointment-vision-dec1",
+      "type": "bob:Appointment",
+      "label": "12 月 1 日视力检查 / 1 December vision appointment",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-24",
+        "summary": "Routine vision appointment confirmed for 18:40 on 1 December.",
+        "purpose": "Routine vision appointment",
+        "dueOn": "2026-12-01"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-vision-dec1",
+      "type": "bob:DatedInterval",
+      "label": "12 月 1 日视力检查时段 / Vision visit time",
+      "properties": {
+        "startAt": "2026-12-01T18:40:00+08:00",
+        "endAt": "2026-12-01T19:10:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:calendar-vision-dec1",
+      "type": "bob:CalendarEvent",
+      "label": "视力检查日历 / Routine vision visit calendar entry",
+      "properties": {
+        "status": "Busy",
+        "title": "Routine vision appointment"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:routine-river-walk",
+      "type": "bob:Routine",
+      "label": "周四散步习惯 / Thursday walk routine",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-10-15",
+        "summary": "Bob aims for a Thursday walk around 18:15 when in town.",
+        "recurrence": "Weekly on Thursday, around 18:15, in Asia/Shanghai when in town",
+        "effectiveFrom": "2026-10-15"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:walk-oct29",
+      "type": "bob:ExerciseSession",
+      "label": "10 月 29 日散步已完成 / 29 October walk completed",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-10-29",
+        "summary": "Recorded a completed 35-minute walk.",
+        "activity": "walk",
+        "minutes": 35
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:walk-nov12",
+      "type": "bob:ExerciseSession",
+      "label": "11 月 12 日散步已完成 / 12 November walk completed",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-12",
+        "summary": "Recorded a completed 40-minute walk near the new home.",
+        "activity": "walk",
+        "minutes": 40
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:walk-nov19",
+      "type": "bob:ExerciseSession",
+      "label": "11 月 19 日散步已完成 / 19 November walk completed",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-19",
+        "summary": "Recorded a completed 30-minute walk near the new home.",
+        "activity": "walk",
+        "minutes": 30
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:walk-dec3-cancelled",
+      "type": "bob:ExerciseSession",
+      "label": "12 月 3 日散步取消 / 3 December walk cancelled",
+      "properties": {
+        "state": "cancelled",
+        "recordedAt": "2026-11-22",
+        "summary": "Bob will be in Suzhou on 3 December and has skipped this local walk occurrence.",
+        "activity": "walk",
+        "dueOn": "2026-12-03"
+      },
+      "source": "bob:life-source-wellbeing",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:goal-language-questions",
+      "type": "bob:Goal",
+      "label": "英语口语学习目标 / Spoken English practice goal",
+      "properties": {
+        "description": "Ask and answer simple directions questions in English with clear stress and natural phrasing."
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:language-journal",
+      "type": "bob:Document",
+      "label": "英语口语练习笔记 / Spoken English practice journal",
+      "properties": {
+        "title": "英语口语练习笔记 / Spoken English practice journal"
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:practice-english-oct22",
+      "type": "bob:Practice",
+      "label": "10 月英语口语练习 / October spoken English practice",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-10-22",
+        "summary": "Completed fifteen minutes of directions practice. Pacing and question stress were difficult."
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:practice-english-nov19",
+      "type": "bob:Practice",
+      "label": "11 月英语口语练习 / November spoken English practice",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-19",
+        "summary": "Practiced short travel dialogues. The journal notes recurring trouble with word stress in indirect questions."
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:language-journal-v1",
+      "type": "bob:LearningNote",
+      "label": "方向问句练习笔记 / Directions practice note, October",
+      "properties": {
+        "version": "1",
+        "summary": "Leave a short pause after the place name and practice recognizing the stressed word in a direction question."
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:language-journal-v2",
+      "type": "bob:LearningNote",
+      "label": "英语口语复盘 / Spoken English review note, November",
+      "properties": {
+        "version": "2",
+        "summary": "Practice indirect questions and stress the key noun. On 19 November Bob used where is the north exit rather than could you tell me where the north exit is."
+      },
+      "source": "bob:life-source-learning",
+      "version": "2",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:project-photo-zine",
+      "type": "bob:CreativeProject",
+      "label": "河畔相册 / Riverwalk photo zine",
+      "properties": {
+        "state": "active"
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:zine-shoot-nov15",
+      "type": "bob:Practice",
+      "label": "河畔相册拍摄 / Riverwalk photo walk",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-11-15",
+        "summary": "Shot ten photos of the neighborhood after moving. Select a small sequence of photos for the zine."
+      },
+      "source": "bob:life-source-learning",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:media-willow-atlas",
+      "type": "bob:MediaItem",
+      "label": "《河边图鉴》 / Willow Atlas",
+      "properties": {
+        "title": "Willow Atlas",
+        "medium": "book"
+      },
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:media-local-film",
+      "type": "bob:MediaItem",
+      "label": "《最后一班夜车》 / Last Night Tram",
+      "properties": {
+        "title": "Last Night Tram",
+        "medium": "film"
+      },
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:reading-willow-atlas",
+      "type": "bob:ExperienceNote",
+      "label": "《河边图鉴》读到第 5 章 / Willow Atlas reading progress",
+      "properties": {
+        "state": "active",
+        "recordedAt": "2026-11-24",
+        "summary": "Started the book in October; finished chapter 5 on 24 November and has chapter 6 next.",
+        "effectiveFrom": "2026-11-24",
+        "opinion": "The short chapters make it suitable for 30-minute sessions."
+      },
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:watched-night-tram",
+      "type": "bob:ExperienceNote",
+      "label": "观影记录《最后一班夜车》 / Last Night Tram viewing",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-10-24",
+        "summary": "Bob watched the quiet film on 24 October and added a review the next morning.",
+        "rating": 4,
+        "opinion": "Liked the slow-paced neighborhood story."
+      },
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:place-reedbank-gallery",
+      "type": "bob:Place",
+      "label": "芦岸社区展馆 / Reedbank Community Gallery (fictional)",
+      "properties": {},
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:org-reedbank-art",
+      "type": "bob:Organization",
+      "label": "芦岸社区艺术社 / Reedbank Community Arts",
+      "properties": {
+        "displayName": "Reedbank Community Arts"
+      },
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:gallery-suzhou-dec5",
+      "type": "bob:LeisureActivity",
+      "label": "苏州芦岸展览 / Reedbank gallery visit in Suzhou",
+      "properties": {
+        "state": "planned",
+        "recordedAt": "2026-11-25",
+        "summary": "An optional afternoon visit during the trip. It fits around the scheduled work, and the owner has not confirmed attendance yet.",
+        "dueOn": "2026-12-05"
+      },
+      "source": "bob:life-source-leisure",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:project-community-wayfinding",
+      "type": "bob:Project",
+      "label": "社区步行导视观察 / Community wayfinding fieldwork",
+      "properties": {
+        "state": "active"
+      },
+      "source": "bob:life-source-work",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:goal-community-wayfinding",
+      "type": "bob:Goal",
+      "label": "导视观察目标 / Goal for wayfinding study",
+      "properties": {
+        "description": "Document how signs help first-time visitors navigate a neighborhood on foot."
+      },
+      "source": "bob:life-source-work",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:task-community-notes",
+      "type": "bob:Task",
+      "label": "整理导视观察笔记 / Organize field notes",
+      "properties": {
+        "state": "open",
+        "deadline": "2026-12-08"
+      },
+      "source": "bob:life-source-work",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:fieldwork-oct16",
+      "type": "bob:PlannedActivity",
+      "label": "10 月第一次社区观察 / First neighborhood field visit in October",
+      "properties": {
+        "state": "completed",
+        "recordedAt": "2026-10-16",
+        "summary": "Bob completed an introductory walk and noted three points where direction signs were unclear."
+      },
+      "source": "bob:life-source-work",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:fieldwork-dec4",
+      "type": "bob:PlannedActivity",
+      "label": "苏州社区导视观察 / Suzhou fieldwork session",
+      "properties": {
+        "state": "confirmed",
+        "recordedAt": "2026-11-20",
+        "summary": "The Friday activity is to collect public wayfinding observations in Suzhou. Organize the notes by 8 December.",
+        "dueOn": "2026-12-04"
+      },
+      "source": "bob:life-source-work",
+      "version": "1",
+      "visibility": "private"
+    },
+    {
+      "id": "bob:interval-fieldwork-dec4",
+      "type": "bob:DatedInterval",
+      "label": "12 月 4 日导视观察时段 / Suzhou fieldwork time",
+      "properties": {
+        "startAt": "2026-12-04T10:00:00+08:00",
+        "endAt": "2026-12-04T12:00:00+08:00",
+        "timeZone": "Asia/Shanghai"
+      },
+      "source": "bob:life-source-work",
+      "version": "1",
+      "visibility": "private"
     }
   ],
   "edges": [
@@ -547,6 +1754,1646 @@
       "target": "bob:question",
       "relation": "bob:servesQuestion",
       "sourceRecord": "synthetic:bob:research-fixture:2.0.0",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-relationship-mei--lifeFor--self",
+      "source": "bob:relationship-mei",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-relationship-mei--evidencedBy--life-source-care",
+      "source": "bob:relationship-mei",
+      "target": "bob:life-source-care",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-relationship-rui--lifeFor--self",
+      "source": "bob:relationship-rui",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-relationship-rui--evidencedBy--life-source-care",
+      "source": "bob:relationship-rui",
+      "target": "bob:life-source-care",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-relationship-mei--relationshipWith--person-mei",
+      "source": "bob:relationship-mei",
+      "target": "bob:person-mei",
+      "relation": "bob:relationshipWith",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-relationship-rui--relationshipWith--person-rui",
+      "source": "bob:relationship-rui",
+      "target": "bob:person-rui",
+      "relation": "bob:relationshipWith",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-self--inHousehold--household-riverwalk",
+      "source": "bob:self",
+      "target": "bob:household-riverwalk",
+      "relation": "bob:inHousehold",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-person-rui--inHousehold--household-riverwalk",
+      "source": "bob:person-rui",
+      "target": "bob:household-riverwalk",
+      "relation": "bob:inHousehold",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-pet-doudou--caredForBy--self",
+      "source": "bob:pet-doudou",
+      "target": "bob:self",
+      "relation": "bob:caredForBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-pet-doudou--caredForBy--person-rui",
+      "source": "bob:pet-doudou",
+      "target": "bob:person-rui",
+      "relation": "bob:caredForBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-cedar--lifeFor--self",
+      "source": "bob:residence-cedar",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-cedar--evidencedBy--life-source-move",
+      "source": "bob:residence-cedar",
+      "target": "bob:life-source-move",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-current--lifeFor--self",
+      "source": "bob:residence-current",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-current--evidencedBy--life-source-move",
+      "source": "bob:residence-current",
+      "target": "bob:life-source-move",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-move-riverwalk--lifeFor--self",
+      "source": "bob:move-riverwalk",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-move-riverwalk--evidencedBy--life-source-move",
+      "source": "bob:move-riverwalk",
+      "target": "bob:life-source-move",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-oct--lifeFor--self",
+      "source": "bob:filter-maintenance-oct",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-oct--evidencedBy--life-source-equipment",
+      "source": "bob:filter-maintenance-oct",
+      "target": "bob:life-source-equipment",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-nov--lifeFor--self",
+      "source": "bob:filter-maintenance-nov",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-nov--evidencedBy--life-source-equipment",
+      "source": "bob:filter-maintenance-nov",
+      "target": "bob:life-source-equipment",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-warranty--lifeFor--self",
+      "source": "bob:filter-warranty",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-warranty--evidencedBy--life-source-equipment",
+      "source": "bob:filter-warranty",
+      "target": "bob:life-source-equipment",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-cedar--residenceAt--home-cedar",
+      "source": "bob:residence-cedar",
+      "target": "bob:home-cedar",
+      "relation": "bob:residenceAt",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-current--residenceAt--home-riverwalk",
+      "source": "bob:residence-current",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:residenceAt",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-current--supersedesRecord--residence-cedar",
+      "source": "bob:residence-current",
+      "target": "bob:residence-cedar",
+      "relation": "bob:supersedesRecord",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-residence-current--forHousehold--household-riverwalk",
+      "source": "bob:residence-current",
+      "target": "bob:household-riverwalk",
+      "relation": "bob:forHousehold",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-move-riverwalk--moveFrom--home-cedar",
+      "source": "bob:move-riverwalk",
+      "target": "bob:home-cedar",
+      "relation": "bob:moveFrom",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-move-riverwalk--moveTo--home-riverwalk",
+      "source": "bob:move-riverwalk",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:moveTo",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-move-riverwalk--lifeDuring--interval-move",
+      "source": "bob:move-riverwalk",
+      "target": "bob:interval-move",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-move",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-water-filter--keptAt--home-riverwalk",
+      "source": "bob:water-filter",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:keptAt",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-af-cf2--compatibleWith--water-filter",
+      "source": "bob:filter-af-cf2",
+      "target": "bob:water-filter",
+      "relation": "bob:compatibleWith",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-manual-v2--versionOf--filter-manual",
+      "source": "bob:filter-manual-v2",
+      "target": "bob:filter-manual",
+      "relation": "bob:versionOf",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-oct--maintains--water-filter",
+      "source": "bob:filter-maintenance-oct",
+      "target": "bob:water-filter",
+      "relation": "bob:maintains",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-oct--usesPart--filter-af-cf2",
+      "source": "bob:filter-maintenance-oct",
+      "target": "bob:filter-af-cf2",
+      "relation": "bob:usesPart",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-oct--lifeAt--home-cedar",
+      "source": "bob:filter-maintenance-oct",
+      "target": "bob:home-cedar",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-nov--maintains--water-filter",
+      "source": "bob:filter-maintenance-nov",
+      "target": "bob:water-filter",
+      "relation": "bob:maintains",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-nov--usesPart--filter-af-cf2",
+      "source": "bob:filter-maintenance-nov",
+      "target": "bob:filter-af-cf2",
+      "relation": "bob:usesPart",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-nov--lifeAt--home-riverwalk",
+      "source": "bob:filter-maintenance-nov",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-maintenance-nov--evidencedBy--filter-manual-v2",
+      "source": "bob:filter-maintenance-nov",
+      "target": "bob:filter-manual-v2",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-filter-warranty--coversEquipment--water-filter",
+      "source": "bob:filter-warranty",
+      "target": "bob:water-filter",
+      "relation": "bob:coversEquipment",
+      "sourceRecord": "bob:life-source-equipment",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-task-pretrip-checks--ownedBy--self",
+      "source": "bob:task-pretrip-checks",
+      "target": "bob:self",
+      "relation": "bob:ownedBy",
+      "sourceRecord": "bob:life-source-planner",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--lifeFor--self",
+      "source": "bob:trip-suzhou",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--evidencedBy--life-source-travel",
+      "source": "bob:trip-suzhou",
+      "target": "bob:life-source-travel",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-out--lifeFor--self",
+      "source": "bob:leg-suzhou-out",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-out--evidencedBy--life-source-travel",
+      "source": "bob:leg-suzhou-out",
+      "target": "bob:life-source-travel",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-back--lifeFor--self",
+      "source": "bob:leg-suzhou-back",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-back--evidencedBy--life-source-travel",
+      "source": "bob:leg-suzhou-back",
+      "target": "bob:life-source-travel",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-booking-suzhou-hotel--lifeFor--self",
+      "source": "bob:booking-suzhou-hotel",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-booking-suzhou-hotel--evidencedBy--life-source-travel",
+      "source": "bob:booking-suzhou-hotel",
+      "target": "bob:life-source-travel",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-suzhou--lifeFor--self",
+      "source": "bob:care-doudou-suzhou",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-suzhou--evidencedBy--life-source-care",
+      "source": "bob:care-doudou-suzhou",
+      "target": "bob:life-source-care",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-evenings--lifeFor--self",
+      "source": "bob:care-doudou-evenings",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-evenings--evidencedBy--life-source-care",
+      "source": "bob:care-doudou-evenings",
+      "target": "bob:life-source-care",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-dec3-evening--lifeFor--self",
+      "source": "bob:care-doudou-dec3-evening",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-dec3-evening--evidencedBy--life-source-care",
+      "source": "bob:care-doudou-dec3-evening",
+      "target": "bob:life-source-care",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--lifeAt--place-suzhou",
+      "source": "bob:trip-suzhou",
+      "target": "bob:place-suzhou",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--lifeDuring--interval-suzhou",
+      "source": "bob:trip-suzhou",
+      "target": "bob:interval-suzhou",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--lifeTask--task-pretrip-checks",
+      "source": "bob:trip-suzhou",
+      "target": "bob:task-pretrip-checks",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--tripIncludes--leg-suzhou-out",
+      "source": "bob:trip-suzhou",
+      "target": "bob:leg-suzhou-out",
+      "relation": "bob:tripIncludes",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--tripIncludes--leg-suzhou-back",
+      "source": "bob:trip-suzhou",
+      "target": "bob:leg-suzhou-back",
+      "relation": "bob:tripIncludes",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-out--leavesFrom--place-shanghai-station",
+      "source": "bob:leg-suzhou-out",
+      "target": "bob:place-shanghai-station",
+      "relation": "bob:leavesFrom",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-out--arrivesAt--place-suzhou-station",
+      "source": "bob:leg-suzhou-out",
+      "target": "bob:place-suzhou-station",
+      "relation": "bob:arrivesAt",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-out--lifeDuring--interval-suzhou-out",
+      "source": "bob:leg-suzhou-out",
+      "target": "bob:interval-suzhou-out",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-out--calendarEntry--calendar-suzhou-departure",
+      "source": "bob:leg-suzhou-out",
+      "target": "bob:calendar-suzhou-departure",
+      "relation": "bob:calendarEntry",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-calendar-suzhou-departure--calendarOf--self",
+      "source": "bob:calendar-suzhou-departure",
+      "target": "bob:self",
+      "relation": "bob:calendarOf",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-back--leavesFrom--place-suzhou-station",
+      "source": "bob:leg-suzhou-back",
+      "target": "bob:place-suzhou-station",
+      "relation": "bob:leavesFrom",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-back--arrivesAt--place-shanghai-station",
+      "source": "bob:leg-suzhou-back",
+      "target": "bob:place-shanghai-station",
+      "relation": "bob:arrivesAt",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-leg-suzhou-back--lifeDuring--interval-suzhou-back",
+      "source": "bob:leg-suzhou-back",
+      "target": "bob:interval-suzhou-back",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-booking-suzhou-hotel--bookedForTrip--trip-suzhou",
+      "source": "bob:booking-suzhou-hotel",
+      "target": "bob:trip-suzhou",
+      "relation": "bob:bookedForTrip",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-booking-suzhou-hotel--bookingVenue--place-reedbank-hotel",
+      "source": "bob:booking-suzhou-hotel",
+      "target": "bob:place-reedbank-hotel",
+      "relation": "bob:bookingVenue",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--requiresCare--care-doudou-suzhou",
+      "source": "bob:trip-suzhou",
+      "target": "bob:care-doudou-suzhou",
+      "relation": "bob:requiresCare",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--requiresCare--care-doudou-evenings",
+      "source": "bob:trip-suzhou",
+      "target": "bob:care-doudou-evenings",
+      "relation": "bob:requiresCare",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--requiresCare--care-doudou-dec3-evening",
+      "source": "bob:trip-suzhou",
+      "target": "bob:care-doudou-dec3-evening",
+      "relation": "bob:requiresCare",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-suzhou--careForPet--pet-doudou",
+      "source": "bob:care-doudou-suzhou",
+      "target": "bob:pet-doudou",
+      "relation": "bob:careForPet",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-suzhou--responsiblePerson--person-mei",
+      "source": "bob:care-doudou-suzhou",
+      "target": "bob:person-mei",
+      "relation": "bob:responsiblePerson",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-suzhou--lifeAt--home-riverwalk",
+      "source": "bob:care-doudou-suzhou",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-suzhou--lifeTask--task-pretrip-checks",
+      "source": "bob:care-doudou-suzhou",
+      "target": "bob:task-pretrip-checks",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-evenings--careForPet--pet-doudou",
+      "source": "bob:care-doudou-evenings",
+      "target": "bob:pet-doudou",
+      "relation": "bob:careForPet",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-evenings--responsiblePerson--person-rui",
+      "source": "bob:care-doudou-evenings",
+      "target": "bob:person-rui",
+      "relation": "bob:responsiblePerson",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-evenings--lifeAt--home-riverwalk",
+      "source": "bob:care-doudou-evenings",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-dec3-evening--careForPet--pet-doudou",
+      "source": "bob:care-doudou-dec3-evening",
+      "target": "bob:pet-doudou",
+      "relation": "bob:careForPet",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-dec3-evening--lifeAt--home-riverwalk",
+      "source": "bob:care-doudou-dec3-evening",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-care-doudou-dec3-evening--lifeTask--task-pretrip-checks",
+      "source": "bob:care-doudou-dec3-evening",
+      "target": "bob:task-pretrip-checks",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-care",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club-old--lifeFor--self",
+      "source": "bob:subscription-reading-club-old",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club-old--evidencedBy--life-source-admin",
+      "source": "bob:subscription-reading-club-old",
+      "target": "bob:life-source-admin",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club--lifeFor--self",
+      "source": "bob:subscription-reading-club",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club--evidencedBy--life-source-admin",
+      "source": "bob:subscription-reading-club",
+      "target": "bob:life-source-admin",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-nov--lifeFor--self",
+      "source": "bob:bill-reading-club-nov",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-nov--evidencedBy--life-source-admin",
+      "source": "bob:bill-reading-club-nov",
+      "target": "bob:life-source-admin",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-payment-reading-club-nov--lifeFor--self",
+      "source": "bob:payment-reading-club-nov",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-payment-reading-club-nov--evidencedBy--life-source-admin",
+      "source": "bob:payment-reading-club-nov",
+      "target": "bob:life-source-admin",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-dec--lifeFor--self",
+      "source": "bob:bill-reading-club-dec",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-dec--evidencedBy--life-source-admin",
+      "source": "bob:bill-reading-club-dec",
+      "target": "bob:life-source-admin",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-renew-library-card--lifeFor--self",
+      "source": "bob:renew-library-card",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-renew-library-card--evidencedBy--life-source-admin",
+      "source": "bob:renew-library-card",
+      "target": "bob:life-source-admin",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club-old--mailingAddress--home-cedar",
+      "source": "bob:subscription-reading-club-old",
+      "target": "bob:home-cedar",
+      "relation": "bob:mailingAddress",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club--mailingAddress--home-riverwalk",
+      "source": "bob:subscription-reading-club",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:mailingAddress",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-subscription-reading-club--supersedesRecord--subscription-reading-club-old",
+      "source": "bob:subscription-reading-club",
+      "target": "bob:subscription-reading-club-old",
+      "relation": "bob:supersedesRecord",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-nov--chargesFor--subscription-reading-club",
+      "source": "bob:bill-reading-club-nov",
+      "target": "bob:subscription-reading-club",
+      "relation": "bob:chargesFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-dec--chargesFor--subscription-reading-club",
+      "source": "bob:bill-reading-club-dec",
+      "target": "bob:subscription-reading-club",
+      "relation": "bob:chargesFor",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-dec--mailingAddress--home-riverwalk",
+      "source": "bob:bill-reading-club-dec",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:mailingAddress",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-dec--responsiblePerson--self",
+      "source": "bob:bill-reading-club-dec",
+      "target": "bob:self",
+      "relation": "bob:responsiblePerson",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-bill-reading-club-dec--lifeTask--task-pretrip-checks",
+      "source": "bob:bill-reading-club-dec",
+      "target": "bob:task-pretrip-checks",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-payment-reading-club-nov--settlesBill--bill-reading-club-nov",
+      "source": "bob:payment-reading-club-nov",
+      "target": "bob:bill-reading-club-nov",
+      "relation": "bob:settlesBill",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-renew-library-card--renewsDocument--riverwalk-library-card",
+      "source": "bob:renew-library-card",
+      "target": "bob:riverwalk-library-card",
+      "relation": "bob:renewsDocument",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-renew-library-card--mailingAddress--home-riverwalk",
+      "source": "bob:renew-library-card",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:mailingAddress",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-renew-library-card--responsiblePerson--self",
+      "source": "bob:renew-library-card",
+      "target": "bob:self",
+      "relation": "bob:responsiblePerson",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-renew-library-card--lifeTask--task-pretrip-checks",
+      "source": "bob:renew-library-card",
+      "target": "bob:task-pretrip-checks",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-admin",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-purchase-pantry-nov8--lifeFor--self",
+      "source": "bob:purchase-pantry-nov8",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-purchase-pantry-nov8--evidencedBy--life-source-food",
+      "source": "bob:purchase-pantry-nov8",
+      "target": "bob:life-source-food",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-nov8--lifeFor--self",
+      "source": "bob:stock-oat-milk-nov8",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-nov8--evidencedBy--life-source-food",
+      "source": "bob:stock-oat-milk-nov8",
+      "target": "bob:life-source-food",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-current--lifeFor--self",
+      "source": "bob:stock-oat-milk-current",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-current--evidencedBy--life-source-food",
+      "source": "bob:stock-oat-milk-current",
+      "target": "bob:life-source-food",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-tofu-nov14--lifeFor--self",
+      "source": "bob:meal-tofu-nov14",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-tofu-nov14--evidencedBy--life-source-food",
+      "source": "bob:meal-tofu-nov14",
+      "target": "bob:life-source-food",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-home-nov29--lifeFor--self",
+      "source": "bob:meal-home-nov29",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-home-nov29--evidencedBy--life-source-food",
+      "source": "bob:meal-home-nov29",
+      "target": "bob:life-source-food",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-self--hasPreference--preference-oat-milk",
+      "source": "bob:self",
+      "target": "bob:preference-oat-milk",
+      "relation": "bob:hasPreference",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-preference-oat-milk--prefersFood--food-oat-milk",
+      "source": "bob:preference-oat-milk",
+      "target": "bob:food-oat-milk",
+      "relation": "bob:prefersFood",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-purchase-pantry-nov8--purchaseIncludes--food-oat-milk",
+      "source": "bob:purchase-pantry-nov8",
+      "target": "bob:food-oat-milk",
+      "relation": "bob:purchaseIncludes",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-purchase-pantry-nov8--purchaseIncludes--food-noodles",
+      "source": "bob:purchase-pantry-nov8",
+      "target": "bob:food-noodles",
+      "relation": "bob:purchaseIncludes",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-nov8--stockOf--food-oat-milk",
+      "source": "bob:stock-oat-milk-nov8",
+      "target": "bob:food-oat-milk",
+      "relation": "bob:stockOf",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-nov8--stockFromPurchase--purchase-pantry-nov8",
+      "source": "bob:stock-oat-milk-nov8",
+      "target": "bob:purchase-pantry-nov8",
+      "relation": "bob:stockFromPurchase",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-current--stockOf--food-oat-milk",
+      "source": "bob:stock-oat-milk-current",
+      "target": "bob:food-oat-milk",
+      "relation": "bob:stockOf",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-current--supersedesRecord--stock-oat-milk-nov8",
+      "source": "bob:stock-oat-milk-current",
+      "target": "bob:stock-oat-milk-nov8",
+      "relation": "bob:supersedesRecord",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-stock-oat-milk-current--lifeAt--home-riverwalk",
+      "source": "bob:stock-oat-milk-current",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-tofu-nov14--mealUses--food-tofu",
+      "source": "bob:meal-tofu-nov14",
+      "target": "bob:food-tofu",
+      "relation": "bob:mealUses",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-tofu-nov14--mealUses--food-noodles",
+      "source": "bob:meal-tofu-nov14",
+      "target": "bob:food-noodles",
+      "relation": "bob:mealUses",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-tofu-nov14--lifeAt--home-riverwalk",
+      "source": "bob:meal-tofu-nov14",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-home-nov29--mealUses--food-tofu",
+      "source": "bob:meal-home-nov29",
+      "target": "bob:food-tofu",
+      "relation": "bob:mealUses",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-home-nov29--mealUses--food-noodles",
+      "source": "bob:meal-home-nov29",
+      "target": "bob:food-noodles",
+      "relation": "bob:mealUses",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-meal-home-nov29--lifeAt--home-riverwalk",
+      "source": "bob:meal-home-nov29",
+      "target": "bob:home-riverwalk",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-food",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-dental-nov10--lifeFor--self",
+      "source": "bob:appointment-dental-nov10",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-dental-nov10--evidencedBy--life-source-wellbeing",
+      "source": "bob:appointment-dental-nov10",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-vision-dec1--lifeFor--self",
+      "source": "bob:appointment-vision-dec1",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-vision-dec1--evidencedBy--life-source-wellbeing",
+      "source": "bob:appointment-vision-dec1",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-routine-river-walk--lifeFor--self",
+      "source": "bob:routine-river-walk",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-routine-river-walk--evidencedBy--life-source-wellbeing",
+      "source": "bob:routine-river-walk",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-oct29--lifeFor--self",
+      "source": "bob:walk-oct29",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-oct29--evidencedBy--life-source-wellbeing",
+      "source": "bob:walk-oct29",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov12--lifeFor--self",
+      "source": "bob:walk-nov12",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov12--evidencedBy--life-source-wellbeing",
+      "source": "bob:walk-nov12",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov19--lifeFor--self",
+      "source": "bob:walk-nov19",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov19--evidencedBy--life-source-wellbeing",
+      "source": "bob:walk-nov19",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-dec3-cancelled--lifeFor--self",
+      "source": "bob:walk-dec3-cancelled",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-dec3-cancelled--evidencedBy--life-source-wellbeing",
+      "source": "bob:walk-dec3-cancelled",
+      "target": "bob:life-source-wellbeing",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-dental-nov10--lifeAt--place-willow-clinic",
+      "source": "bob:appointment-dental-nov10",
+      "target": "bob:place-willow-clinic",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-dental-nov10--lifeDuring--interval-dental-nov10",
+      "source": "bob:appointment-dental-nov10",
+      "target": "bob:interval-dental-nov10",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-vision-dec1--lifeAt--place-willow-clinic",
+      "source": "bob:appointment-vision-dec1",
+      "target": "bob:place-willow-clinic",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-vision-dec1--lifeDuring--interval-vision-dec1",
+      "source": "bob:appointment-vision-dec1",
+      "target": "bob:interval-vision-dec1",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-vision-dec1--calendarEntry--calendar-vision-dec1",
+      "source": "bob:appointment-vision-dec1",
+      "target": "bob:calendar-vision-dec1",
+      "relation": "bob:calendarEntry",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-calendar-vision-dec1--calendarOf--self",
+      "source": "bob:calendar-vision-dec1",
+      "target": "bob:self",
+      "relation": "bob:calendarOf",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-appointment-vision-dec1--lifeTask--task-pretrip-checks",
+      "source": "bob:appointment-vision-dec1",
+      "target": "bob:task-pretrip-checks",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-oct29--occurrenceOf--routine-river-walk",
+      "source": "bob:walk-oct29",
+      "target": "bob:routine-river-walk",
+      "relation": "bob:occurrenceOf",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov12--occurrenceOf--routine-river-walk",
+      "source": "bob:walk-nov12",
+      "target": "bob:routine-river-walk",
+      "relation": "bob:occurrenceOf",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov19--occurrenceOf--routine-river-walk",
+      "source": "bob:walk-nov19",
+      "target": "bob:routine-river-walk",
+      "relation": "bob:occurrenceOf",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-dec3-cancelled--occurrenceOf--routine-river-walk",
+      "source": "bob:walk-dec3-cancelled",
+      "target": "bob:routine-river-walk",
+      "relation": "bob:occurrenceOf",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov12--lifeAt--place-river-park",
+      "source": "bob:walk-nov12",
+      "target": "bob:place-river-park",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-walk-nov19--lifeAt--place-river-park",
+      "source": "bob:walk-nov19",
+      "target": "bob:place-river-park",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-routine-river-walk--lifeAt--place-river-park",
+      "source": "bob:routine-river-walk",
+      "target": "bob:place-river-park",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-wellbeing",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-oct22--lifeFor--self",
+      "source": "bob:practice-english-oct22",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-oct22--evidencedBy--life-source-learning",
+      "source": "bob:practice-english-oct22",
+      "target": "bob:life-source-learning",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-nov19--lifeFor--self",
+      "source": "bob:practice-english-nov19",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-nov19--evidencedBy--life-source-learning",
+      "source": "bob:practice-english-nov19",
+      "target": "bob:life-source-learning",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-zine-shoot-nov15--lifeFor--self",
+      "source": "bob:zine-shoot-nov15",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-zine-shoot-nov15--evidencedBy--life-source-learning",
+      "source": "bob:zine-shoot-nov15",
+      "target": "bob:life-source-learning",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-goal-language-questions--ownedBy--self",
+      "source": "bob:goal-language-questions",
+      "target": "bob:self",
+      "relation": "bob:ownedBy",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-oct22--practicesFor--goal-language-questions",
+      "source": "bob:practice-english-oct22",
+      "target": "bob:goal-language-questions",
+      "relation": "bob:practicesFor",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-nov19--practicesFor--goal-language-questions",
+      "source": "bob:practice-english-nov19",
+      "target": "bob:goal-language-questions",
+      "relation": "bob:practicesFor",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-oct22--practiceUses--language-journal",
+      "source": "bob:practice-english-oct22",
+      "target": "bob:language-journal",
+      "relation": "bob:practiceUses",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-practice-english-nov19--practiceUses--language-journal",
+      "source": "bob:practice-english-nov19",
+      "target": "bob:language-journal",
+      "relation": "bob:practiceUses",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-language-journal-v1--versionOf--language-journal",
+      "source": "bob:language-journal-v1",
+      "target": "bob:language-journal",
+      "relation": "bob:versionOf",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-language-journal-v2--versionOf--language-journal",
+      "source": "bob:language-journal-v2",
+      "target": "bob:language-journal",
+      "relation": "bob:versionOf",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-language-journal-v1--noteAboutPractice--practice-english-oct22",
+      "source": "bob:language-journal-v1",
+      "target": "bob:practice-english-oct22",
+      "relation": "bob:noteAboutPractice",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-language-journal-v2--noteAboutPractice--practice-english-nov19",
+      "source": "bob:language-journal-v2",
+      "target": "bob:practice-english-nov19",
+      "relation": "bob:noteAboutPractice",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-project-photo-zine--ownedBy--self",
+      "source": "bob:project-photo-zine",
+      "target": "bob:self",
+      "relation": "bob:ownedBy",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-zine-shoot-nov15--lifeProject--project-photo-zine",
+      "source": "bob:zine-shoot-nov15",
+      "target": "bob:project-photo-zine",
+      "relation": "bob:lifeProject",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-zine-shoot-nov15--lifeAt--place-river-park",
+      "source": "bob:zine-shoot-nov15",
+      "target": "bob:place-river-park",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-learning",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-reading-willow-atlas--lifeFor--self",
+      "source": "bob:reading-willow-atlas",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-reading-willow-atlas--evidencedBy--life-source-leisure",
+      "source": "bob:reading-willow-atlas",
+      "target": "bob:life-source-leisure",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-watched-night-tram--lifeFor--self",
+      "source": "bob:watched-night-tram",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-watched-night-tram--evidencedBy--life-source-leisure",
+      "source": "bob:watched-night-tram",
+      "target": "bob:life-source-leisure",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-gallery-suzhou-dec5--lifeFor--self",
+      "source": "bob:gallery-suzhou-dec5",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-gallery-suzhou-dec5--evidencedBy--life-source-leisure",
+      "source": "bob:gallery-suzhou-dec5",
+      "target": "bob:life-source-leisure",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-reading-willow-atlas--experienceOf--media-willow-atlas",
+      "source": "bob:reading-willow-atlas",
+      "target": "bob:media-willow-atlas",
+      "relation": "bob:experienceOf",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-watched-night-tram--experienceOf--media-local-film",
+      "source": "bob:watched-night-tram",
+      "target": "bob:media-local-film",
+      "relation": "bob:experienceOf",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-gallery-suzhou-dec5--lifeAt--place-reedbank-gallery",
+      "source": "bob:gallery-suzhou-dec5",
+      "target": "bob:place-reedbank-gallery",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-gallery-suzhou-dec5--hostedBy--org-reedbank-art",
+      "source": "bob:gallery-suzhou-dec5",
+      "target": "bob:org-reedbank-art",
+      "relation": "bob:hostedBy",
+      "sourceRecord": "bob:life-source-leisure",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--tripActivity--gallery-suzhou-dec5",
+      "source": "bob:trip-suzhou",
+      "target": "bob:gallery-suzhou-dec5",
+      "relation": "bob:tripActivity",
+      "sourceRecord": "bob:life-source-travel",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-oct16--lifeFor--self",
+      "source": "bob:fieldwork-oct16",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-oct16--evidencedBy--life-source-work",
+      "source": "bob:fieldwork-oct16",
+      "target": "bob:life-source-work",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-dec4--lifeFor--self",
+      "source": "bob:fieldwork-dec4",
+      "target": "bob:self",
+      "relation": "bob:lifeFor",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-dec4--evidencedBy--life-source-work",
+      "source": "bob:fieldwork-dec4",
+      "target": "bob:life-source-work",
+      "relation": "bob:evidencedBy",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-project-community-wayfinding--pursues--goal-community-wayfinding",
+      "source": "bob:project-community-wayfinding",
+      "target": "bob:goal-community-wayfinding",
+      "relation": "bob:pursues",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-project-community-wayfinding--ownedBy--self",
+      "source": "bob:project-community-wayfinding",
+      "target": "bob:self",
+      "relation": "bob:ownedBy",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-goal-community-wayfinding--ownedBy--self",
+      "source": "bob:goal-community-wayfinding",
+      "target": "bob:self",
+      "relation": "bob:ownedBy",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-task-community-notes--partOfProject--project-community-wayfinding",
+      "source": "bob:task-community-notes",
+      "target": "bob:project-community-wayfinding",
+      "relation": "bob:partOfProject",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-task-community-notes--ownedBy--self",
+      "source": "bob:task-community-notes",
+      "target": "bob:self",
+      "relation": "bob:ownedBy",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-oct16--lifeProject--project-community-wayfinding",
+      "source": "bob:fieldwork-oct16",
+      "target": "bob:project-community-wayfinding",
+      "relation": "bob:lifeProject",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-dec4--lifeProject--project-community-wayfinding",
+      "source": "bob:fieldwork-dec4",
+      "target": "bob:project-community-wayfinding",
+      "relation": "bob:lifeProject",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-dec4--lifeTask--task-community-notes",
+      "source": "bob:fieldwork-dec4",
+      "target": "bob:task-community-notes",
+      "relation": "bob:lifeTask",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-dec4--lifeAt--place-suzhou",
+      "source": "bob:fieldwork-dec4",
+      "target": "bob:place-suzhou",
+      "relation": "bob:lifeAt",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-fieldwork-dec4--lifeDuring--interval-fieldwork-dec4",
+      "source": "bob:fieldwork-dec4",
+      "target": "bob:interval-fieldwork-dec4",
+      "relation": "bob:lifeDuring",
+      "sourceRecord": "bob:life-source-work",
+      "version": "1"
+    },
+    {
+      "id": "bob:life-trip-suzhou--tripActivity--fieldwork-dec4",
+      "source": "bob:trip-suzhou",
+      "target": "bob:fieldwork-dec4",
+      "relation": "bob:tripActivity",
+      "sourceRecord": "bob:life-source-travel",
       "version": "1"
     }
   ]

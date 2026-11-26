@@ -45,15 +45,24 @@ function inquiryResult(task, delivered) {
   return null;
 }
 
-function graph(profile, seed, messages, role, owned) {
-  const types = new Map((seed?.ontology.modules ?? []).flatMap(module => module.concepts).map(term => [term.id, term.label]));
-  // The observer can see the shape of selected synthetic seed facts. Their
-  // instance labels, values, private sources and later edits belong to the owner.
-  const examples = (seed?.knowledge.nodes ?? []).filter(node => demoFactTypes.has(node.type.split(':').at(-1)));
-  const nodes = owned ? structuredClone(profile.knowledge.nodes) : examples.map(({ id, type }) => ({ id, type, label: types.get(type), sample: true }));
-  const ids = new Set(nodes.map(node => node.id));
-  const edges = owned ? structuredClone(profile.knowledge.edges) : (seed?.knowledge.edges ?? [])
-    .filter(edge => ids.has(edge.source) && ids.has(edge.target)).map(({ id, source, target, relation }) => ({ id, source, target, relation }));
+function graph(profile, seed, messages, role, owned, replay) {
+  // The live Bob exhibit publishes the reviewed synthetic seed. Only the
+  // authenticated owner view uses the working profile as its graph source.
+  const fullDemo = !replay && !owned && role === 'Bob' && seed?.synthetic === true;
+  let nodes, edges, scope;
+  if (owned || fullDemo) {
+    ({ nodes, edges } = structuredClone((owned ? profile : seed).knowledge));
+    if (fullDemo) nodes.forEach(node => { node.sample = true; });
+    scope = owned ? 'owner' : 'demo-full';
+  } else {
+    const types = new Map((seed?.ontology.modules ?? []).flatMap(module => module.concepts).map(term => [term.id, term.label]));
+    nodes = (seed?.knowledge.nodes ?? []).filter(node => demoFactTypes.has(node.type.split(':').at(-1)))
+      .map(({ id, type }) => ({ id, type, label: types.get(type), sample: true }));
+    const ids = new Set(nodes.map(node => node.id));
+    edges = (seed?.knowledge.edges ?? []).filter(edge => ids.has(edge.source) && ids.has(edge.target))
+      .map(({ id, source, target, relation }) => ({ id, source, target, relation }));
+    scope = seed ? 'demo-and-received' : 'received';
+  }
   const receptions = messages.filter(message => message.to === role);
   if (receptions.length) {
     const source = `received-from:${peerOf(role)}`;
@@ -65,7 +74,7 @@ function graph(profile, seed, messages, role, owned) {
       edges.push({ id: `source:${message.id}`, source: message.id, target: source, relation: 'receivedFrom', at: message.receipt.receivedAt });
     }
   }
-  return { nodes, edges, scope: owned ? 'owner' : seed ? 'demo-and-received' : 'received' };
+  return { nodes, edges, scope };
 }
 
 function skillCatalog(skills) {
@@ -122,8 +131,8 @@ function timelineOf(activity, delivered, agents) {
   });
 }
 
-/** Project the owner-authorized view for the exhibit. This view is presented
- * to humans only and never feeds a Hermes prompt or grants action authority. */
+/** Project the exhibit for human visitors. The synthetic graph projection is
+ * independent of Hermes context and owner action authority. */
 export function researchAudienceState(ownerState, peerState, { seedProfiles, endedAt = null, replay = false } = {}) {
   const { owner, workspaceId } = ownerState;
   const visibleTasks = ownerState.tasks.filter(task => !replay || task.type !== 'research_work');
@@ -152,7 +161,7 @@ export function researchAudienceState(ownerState, peerState, { seedProfiles, end
     const authorization = owned ? state.authorizations : authorizationSummary(state.authorizations);
     const roleActivity = activity.filter(event => event.role === role);
     return [role, { role, field: profile.field, summary: profile.description, ontology: owned ? profile.ontology : seed?.ontology ?? shared?.payload.ontology ?? null,
-      sharedOntology: shared?.payload.ontology ?? null, knowledge: graph(profile, seed, messages, role, owned), skills,
+      sharedOntology: shared?.payload.ontology ?? null, knowledge: graph(profile, seed, messages, role, owned, replay), skills,
       capabilities: [...new Set(skills.flatMap(skill => skill.tools ?? []))], authorization, activity: roleActivity,
       status: roleActivity.at(-1)?.status ?? 'idle' }];
   }));

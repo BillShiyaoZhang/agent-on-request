@@ -14,6 +14,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 TOOL_NAME = "collaboration_request"
 ACTION_NAME = "skill_action"
 AUTHORIZATION_NAME = "owner_authorization_list"
+KNOWLEDGE_NAME = "owner_knowledge_search"
 SKILLS_NAME = "workspace_skills"
 SKILL_VIEW_NAME = "workspace_skill_view"
 TOOLSET = "agent-collaboration"
@@ -23,10 +24,12 @@ WEEKS = ("this_week", "next_week")
 ROLES = ("Alice", "Bob")
 MAX_BYTES = 8192
 MAX_AUTHORIZATION_BYTES = 256 * 1024
+MAX_KNOWLEDGE_BYTES = 24 * 1024
 MAX_OBJECTIVE = 1000
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,160}")
 RUN_ID = re.compile(r"run_[a-f0-9]{32}")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+KNOWLEDGE_ID = r"^[A-Za-z0-9:_-]{1,160}$"
 DESCRIPTION = (
     "Contact the paired assistant for the owner's goal. Choose the outcome matching the actual requested result. "
     "A concrete joint deliverable may need questions or evidence from the peer as part of that same work. "
@@ -39,6 +42,11 @@ ACTION_DESCRIPTION = (
 AUTHORIZATION_DESCRIPTION = (
     "Read your current owner's formal permission policies and approval history in this private conversation. "
     "Use these records to answer the owner. This lookup has no approval or execution effect."
+)
+KNOWLEDGE_DESCRIPTION = (
+    "Search Bob's private workspace records for the current owner turn. Use a short literal keyword, an ontology type, "
+    "or exact record IDs. Hops returns linked records; matchedIds identifies direct matches. Results include source and version. "
+    "This is a read-only lookup. Use a narrower query or exact IDs when results are truncated."
 )
 
 
@@ -61,6 +69,17 @@ PARAMETERS = _object({
     },
 }, ["recipient", "objective", "outcome"])
 NO_ARGUMENTS = _object({}, [])
+KNOWLEDGE_PARAMETERS = {
+    **_object({
+        "query": {"type": "string", "minLength": 1, "maxLength": 200},
+        "type": {"type": "string", "pattern": KNOWLEDGE_ID},
+        "ids": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": True,
+                "items": {"type": "string", "pattern": KNOWLEDGE_ID}},
+        "hops": {"type": "integer", "minimum": 0, "maximum": 2},
+        "limit": {"type": "integer", "minimum": 1, "maximum": 24},
+    }, []),
+    "anyOf": [{"required": [key]} for key in ("query", "type", "ids")],
+}
 SKILL_VIEW_PARAMETERS = _object({"name": {"type": "string"}}, ["name"])
 ACTION_PARAMETERS = _object({key: {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"}
                              for key in ("skill", "action")}, ["skill", "action"])
@@ -77,7 +96,30 @@ def _valid_date(value):
     return date.fromisoformat(value)
 
 
+def _knowledge_arguments(args):
+    if not isinstance(args, dict) or not args.keys() <= KNOWLEDGE_PARAMETERS["properties"].keys():
+        raise ValueError("Unknown knowledge search fields")
+    if "query" in args and (not isinstance(args["query"], str) or not 0 < len(args["query"].strip()) <= 200):
+        raise ValueError("Provide a short keyword")
+    if "type" in args and (not isinstance(args["type"], str) or not re.fullmatch(KNOWLEDGE_ID, args["type"])):
+        raise ValueError("Provide an ontology type")
+    if "ids" in args:
+        ids = args["ids"]
+        if (not isinstance(ids, list) or not 0 < len(ids) <= 8
+                or not all(isinstance(id_, str) and re.fullmatch(KNOWLEDGE_ID, id_) for id_ in ids)
+                or len(set(ids)) != len(ids)):
+            raise ValueError("Provide up to eight distinct record IDs")
+    for key, minimum, maximum in (("hops", 0, 2), ("limit", 1, 24)):
+        if key in args and (type(args[key]) is not int or not minimum <= args[key] <= maximum):
+            raise ValueError("Provide a bounded query")
+    if not args.keys() & {"query", "type", "ids"}:
+        raise ValueError("Provide a search selector")
+    return args
+
+
 def _arguments(name, args):
+    if name == KNOWLEDGE_NAME:
+        return _knowledge_arguments(args)
     if name == AUTHORIZATION_NAME:
         if not isinstance(args, dict) or args:
             raise ValueError("Read only the authenticated owner's permission records")
@@ -169,7 +211,7 @@ def _submit(origin, key, payload):
     for attempt in range(4):
         try:
             with opener.open(request, timeout=8) as response:
-                reply_limit = MAX_AUTHORIZATION_BYTES if payload["name"] == AUTHORIZATION_NAME else MAX_BYTES
+                reply_limit = {AUTHORIZATION_NAME: MAX_AUTHORIZATION_BYTES, KNOWLEDGE_NAME: MAX_KNOWLEDGE_BYTES}.get(payload["name"], MAX_BYTES)
                 return _json_reply(response, reply_limit)
         except HTTPError as rejected:
             with rejected:
@@ -192,6 +234,8 @@ def _call(name, args):
     try:
         arguments = _arguments(name, args)
         origin, role, key = _configuration()
+        if name == KNOWLEDGE_NAME and role != "Bob":
+            return json.dumps(_error("CHAT_KNOWLEDGE_SCOPE", "This lookup is available in Bob's active owner conversation."))
         if arguments.get("recipient") == role:
             raise ValueError("The sender and recipient must differ")
         # Both IDs originate in the Hermes gateway's tool-worker context.
@@ -205,7 +249,8 @@ def _call(name, args):
     except (URLError, OSError, TimeoutError):
         result = _error("CHAT_COLLABORATION_UNAVAILABLE", "The collaboration service is temporarily unavailable.")
     except (ValueError, TypeError):
-        result = _error("CHAT_COLLABORATION_INPUT", "Choose a peer and valid parameters for the request.")
+        result = (_error("CHAT_KNOWLEDGE_INPUT", "Provide a short keyword, type, or up to eight exact record IDs.")
+                  if name == KNOWLEDGE_NAME else _error("CHAT_COLLABORATION_INPUT", "Choose a peer and valid parameters for the request."))
     return json.dumps(result)
 
 
@@ -219,6 +264,10 @@ def _action(args, **_context):
 
 def _authorization_list(args, **_context):
     return _call(AUTHORIZATION_NAME, args)
+
+
+def _knowledge_search(args, **_context):
+    return _call(KNOWLEDGE_NAME, args)
 
 
 def _allowed_skill_names():
@@ -256,7 +305,8 @@ def _skill_view(args, **_context):
 
 
 def _pre_tool_call(tool_name="", **_context):
-    if tool_name in {TOOL_NAME, ACTION_NAME, AUTHORIZATION_NAME, SKILLS_NAME, SKILL_VIEW_NAME}:
+    if (tool_name in {TOOL_NAME, ACTION_NAME, AUTHORIZATION_NAME, SKILLS_NAME, SKILL_VIEW_NAME}
+            or tool_name == KNOWLEDGE_NAME and os.environ.get("DEMO_HERMES_ROLE") == "Bob"):
         return None
     return {"action": "block", "message": "Use the local workspace and collaboration tools in this demo."}
 
@@ -276,4 +326,8 @@ def register(ctx):
         ctx.register_tool(name=name, toolset=TOOLSET, schema={
             "name": name, "description": description, "parameters": parameters,
         }, handler=handler, description=description)
+    if os.environ.get("DEMO_HERMES_ROLE") == "Bob":
+        ctx.register_tool(name=KNOWLEDGE_NAME, toolset=TOOLSET, schema={
+            "name": KNOWLEDGE_NAME, "description": KNOWLEDGE_DESCRIPTION, "parameters": KNOWLEDGE_PARAMETERS,
+        }, handler=_knowledge_search, description=KNOWLEDGE_DESCRIPTION)
     ctx.register_hook("pre_tool_call", _pre_tool_call)

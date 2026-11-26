@@ -214,5 +214,79 @@
       "write-private-knowledge"
     ],
     "path": "workspaces/bob/skills/cross-domain-brief/SKILL.md"
+  },
+  {
+    "id": "personal-records",
+    "label": "Look up personal records",
+    "description": "Find current personal records and trace changes to their sources.",
+    "modules": [
+      "bob:personal",
+      "bob:materials",
+      "bob:life-log"
+    ],
+    "inputTypes": [
+      "bob:Person",
+      "bob:LifeRecord"
+    ],
+    "outputTypes": [
+      "bob:LifeRecord",
+      "bob:SourceRecord"
+    ],
+    "tools": [
+      "owner.knowledge_search",
+      "knowledge.search"
+    ],
+    "sideEffects": [],
+    "path": "workspaces/bob/skills/personal-records/SKILL.md"
+  },
+  {
+    "id": "coordinate-everyday-plans",
+    "label": "Coordinate everyday plans",
+    "description": "Plan around household, travel, and personal commitments using verified records.",
+    "modules": [
+      "bob:work",
+      "bob:time",
+      "bob:relationships",
+      "bob:home",
+      "bob:travel"
+    ],
+    "inputTypes": [
+      "bob:Goal",
+      "bob:DatedInterval"
+    ],
+    "outputTypes": [
+      "bob:PlannedActivity",
+      "bob:Task"
+    ],
+    "tools": [
+      "owner.knowledge_search",
+      "knowledge.search"
+    ],
+    "sideEffects": [],
+    "path": "workspaces/bob/skills/coordinate-everyday-plans/SKILL.md"
+  },
+  {
+    "id": "review-due-commitments",
+    "label": "Review upcoming commitments",
+    "description": "Find deadlines, recurring commitments, and items that need the owner’s attention.",
+    "modules": [
+      "bob:life-log",
+      "bob:home",
+      "bob:admin",
+      "bob:wellbeing"
+    ],
+    "inputTypes": [
+      "bob:DatedInterval",
+      "bob:Task"
+    ],
+    "outputTypes": [
+      "bob:LifeRecord"
+    ],
+    "tools": [
+      "owner.knowledge_search",
+      "knowledge.search"
+    ],
+    "sideEffects": [],
+    "path": "workspaces/bob/skills/review-due-commitments/SKILL.md"
   }
 ]

@@ -9,6 +9,7 @@ const params = new URLSearchParams(location.search);
 const route = location.pathname.replace(/\/$/, '') || '/';
 const view = route === '/demo/bob' ? 'bob' : route === '/demo' ? 'demo' : 'intro';
 const role = view === 'bob' ? 'Bob' : 'Alice';
+const bobInitialTab = params.get('tab') === 'knowledge' ? 'knowledge' : 'chat';
 const workspaceId = /^[a-f0-9-]{36}$/i.test(params.get('workspace') ?? '') ? params.get('workspace') : null;
 const aliceKey = 'experience:alice';
 const bobKey = id => `experience:bob:${id}`;
@@ -45,10 +46,11 @@ const ui = {
 };
 const lex = () => strings(ui.lang);
 const base = () => `/api/research/workspaces/${encodeURIComponent(ui.id)}`;
-const url = (pathname, id, event = '') => {
+const url = (pathname, id, event = '', tab = '') => {
   const query = new URLSearchParams();
   if (id) query.set('workspace', id);
   if (event) query.set('event', event);
+  if (tab) query.set('tab', tab);
   return pathname + (query.size ? '?' + query : '');
 };
 const playback = () => ui.replay?.frames?.[ui.cursor];
@@ -70,9 +72,9 @@ let deferredRender = false;
 
 function announce(message) { announcer.textContent = message ?? ''; }
 
-async function api(path, data, token = ui.token) {
+async function api(path, data, token = ui.token, timeoutMs = 20000) {
   const request = data === undefined ? { method: 'GET' } : { method: 'POST', body: JSON.stringify(data) };
-  const response = await fetch(path, { ...request, signal: AbortSignal.timeout(20000),
+  const response = await fetch(path, { ...request, signal: AbortSignal.timeout(timeoutMs),
     headers: { ...(request.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) } });
   const reply = await response.json();
   if (!response.ok) {
@@ -92,7 +94,7 @@ function rememberIdentity(result) {
 
 function restoreContext() {
   if (role === 'Bob') {
-    ui.tabs.Bob = 'chat';
+    ui.tabs.Bob = bobInitialTab;
     return;
   }
   const context = cache(contextKey(ui.id));
@@ -121,9 +123,12 @@ function navigation(i18n) {
 
 function access(i18n) {
   const { t } = i18n;
+  const credentialNote = bobInitialTab === 'knowledge'
+    ? t('使用主持人凭证查看 Bob 本场的完整图谱。', 'Use the operator credential to open Bob’s full graph for this experience.')
+    : t('使用主持人凭证进入 Bob 的对话与决定。', 'Use the operator credential to open Bob’s conversations and decisions.');
   return `<section class="access-panel"><div class="avatar bob" aria-hidden="true">B</div>
     <h1>${t('Bob 主人视角', 'Bob’s owner view')}</h1>
-    <p>${ui.id ? t('使用主持人凭证进入 Bob 的对话与决定。', 'Use the operator credential to open Bob’s conversations and decisions.')
+    <p>${ui.id ? credentialNote
       : t('请从演示页打开本场的 Bob 主人视角。', 'Open Bob’s owner view from the active demo.')}</p>
     ${ui.id ? `<form data-form="claim"><label for="host-pin">${t('主持人 PIN', 'Operator PIN')}</label>
       <input id="host-pin" name="pin" type="password" required autocomplete="current-password" minlength="6" maxlength="128">
@@ -164,7 +169,9 @@ function workbench(state, i18n) {
   const chatAvailable = ui.catalog?.chatAvailable === true;
   const collaborationAvailable = ui.catalog?.chatCollaborationAvailable === true;
   const facilities = skillFacilities(state, ui.replayMode);
-  const settings = { ...ui, chatAvailable, collaborationAvailable, event: selected, replay: ui.replayMode, facilities, bobHref: url('/demo/bob', ui.id, ui.eventId) };
+  const settings = { ...ui, chatAvailable, collaborationAvailable, event: selected, replay: ui.replayMode, facilities,
+    bobHref: url('/demo/bob', ui.id, ui.eventId),
+    bobKnowledgeHref: ui.id && !ui.replayMode && state.owner === 'Alice' ? url('/demo/bob', ui.id, '', 'knowledge') : null };
   const approvals = approvalPanel(state, settings, i18n);
   const emptyAgent = person => ({ role: person, field: '', activity: [], knowledge: { nodes: [], edges: [] } });
   const renderAgent = person => agentPanel(state.agents?.[person] ?? emptyAgent(person), state, settings, i18n);
@@ -216,7 +223,8 @@ function controlKey(element) {
 }
 
 function render() {
-  if (composing) { deferredRender = true; return; }
+  if (composing || main.querySelector('[data-graph-active]')) { deferredRender = true; return; }
+  deferredRender = false;
   const i18n = lex();
   const { t } = i18n;
   document.documentElement.lang = ui.lang === 'zh' ? 'zh-CN' : 'en';
@@ -251,7 +259,8 @@ function render() {
       if (typeof focus.start === 'number' && element.setSelectionRange) element.setSelectionRange(focus.start, focus.end);
     }
   }
-  destroyGraphs = connectGraphCanvases(main);
+  const graphContext = ui.replayMode ? ['replay', ui.replay?.id] : ['live', ui.id, ui.live?.owner];
+  destroyGraphs = connectGraphCanvases(main, selectGraphNode, JSON.stringify(graphContext));
 }
 
 function localError(error, { t }) {
@@ -332,7 +341,7 @@ async function enterLive() {
   ui.replayMode = false;
   ui.eventId = null;
   if (!ui.token) {
-    rememberIdentity(await api('/api/experience/workspaces', {}, null));
+    rememberIdentity(await api('/api/experience/workspaces', {}, null, 60000));
     ui.tabs = { Alice: 'chat', Bob: 'knowledge' };
   }
   history.replaceState(null, '', url('/demo', ui.id));
@@ -414,16 +423,24 @@ function selectEvent(id) {
   render();
 }
 
+function selectGraphNode(person, id) {
+  ui.graphFocus[person] = id;
+  rememberContext();
+  render();
+}
+
+function setGraphFilter(person, value) {
+  if (ui.graphFilter[person] !== value) {
+    ui.graphFilter[person] = value;
+    delete ui.graphFocus[person];
+  }
+}
+
 async function action(button) {
   const { action: name, id, role: person } = button.dataset;
   if (name === 'language') { setLanguage(button.dataset.lang); return; }
   if (name === 'agent-tab') {
     ui.tabs[person] = button.dataset.tab;
-    rememberContext();
-    render(); return;
-  }
-  if (name === 'graph-node') {
-    ui.graphFocus[person] = id;
     rememberContext();
     render(); return;
   }
@@ -512,7 +529,7 @@ main.addEventListener('input', event => {
     return;
   }
   if (target.dataset.graphFilter) {
-    ui.graphFilter[target.dataset.graphFilter] = target.value;
+    setGraphFilter(target.dataset.graphFilter, target.value);
     render();
     return;
   }
@@ -525,16 +542,19 @@ main.addEventListener('input', event => {
 main.addEventListener('compositionstart', () => { composing = true; });
 main.addEventListener('compositionend', event => {
   if (event.target.id === 'experience-message') ui.draft = event.target.value;
-  if (event.target.dataset.graphFilter) ui.graphFilter[event.target.dataset.graphFilter] = event.target.value;
+  const person = event.target.dataset.graphFilter;
+  if (person) setGraphFilter(person, event.target.value);
   composing = false;
-  if (deferredRender) {
-    deferredRender = false;
-    render();
-  }
+  if (deferredRender || person) render();
+});
+
+main.addEventListener('graph-gesture-end', () => {
+  if (deferredRender) render();
 });
 
 main.addEventListener('change', event => {
   const { target } = event;
+  if (target.dataset.graphSelect) selectGraphNode(target.dataset.graphSelect, target.value);
   if (target.id === 'replay-select') void run(() => loadReplay(target.value));
   if (target.dataset.requestField) {
     const request = pendingRequests().find(item => item.id === target.dataset.id);
@@ -557,7 +577,7 @@ main.addEventListener('submit', event => {
     void run(async () => {
       const admin = await api('/api/admin/login', { pin }, null);
       rememberIdentity(await api(`/api/experience/workspaces/${encodeURIComponent(ui.id)}/bob`, {}, admin.token));
-      ui.tabs.Bob = 'chat';
+      ui.tabs.Bob = bobInitialTab;
       await refresh(true);
     });
   }
@@ -581,10 +601,13 @@ window.addEventListener('pagehide', () => {
   clearInterval(poll);
   stopPlayer();
   destroyGraphs();
+  destroyGraphs = () => {};
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  setLanguage(detectLanguage(get(localStorage, LANGUAGE_KEY), navigator.languages));
+  const language = detectLanguage(get(localStorage, LANGUAGE_KEY), navigator.languages);
+  if (language === ui.lang) render();
+  else setLanguage(language);
   if (view !== 'intro') poll = setInterval(() => void refresh(), 1400);
 });
 

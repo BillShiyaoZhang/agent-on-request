@@ -1,7 +1,7 @@
 {
   "id": "urn:agent-on-request:research:bob:application-ontology",
   "owner": "Bob",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "basis": {
     "preset": "personal",
     "sources": [
@@ -1319,7 +1319,1154 @@
         }
       ],
       "owner": "Bob"
+    },
+    {
+      "id": "bob:life-log",
+      "name": "Personal records and commitments",
+      "dependencies": [
+        "bob:personal",
+        "bob:work",
+        "bob:time",
+        "bob:materials"
+      ],
+      "concepts": [
+        {
+          "id": "bob:LifeRecord",
+          "label": "Personal record",
+          "definition": "A dated assertion or arrangement about a person’s life. The knowledge graph supplies the record’s source, version and visibility.",
+          "properties": [
+            {
+              "id": "bob:LifeRecord.state",
+              "datatype": "string",
+              "constraints": {
+                "enum": [
+                  "planned",
+                  "confirmed",
+                  "completed",
+                  "cancelled",
+                  "active",
+                  "expired",
+                  "superseded",
+                  "pending"
+                ]
+              },
+              "key": "state",
+              "definition": "Recorded lifecycle state. A plan and a confirmed arrangement are prospective, whereas a completed activity has actual evidence."
+            },
+            {
+              "id": "bob:LifeRecord.recordedAt",
+              "datatype": "string",
+              "key": "recordedAt",
+              "definition": "Date or timestamp when the assertion was recorded. This can differ from when it took effect."
+            },
+            {
+              "id": "bob:LifeRecord.effectiveFrom",
+              "datatype": "string",
+              "constraints": {
+                "format": "date"
+              },
+              "key": "effectiveFrom",
+              "definition": "First date on which the assertion applies, inclusive."
+            },
+            {
+              "id": "bob:LifeRecord.effectiveUntil",
+              "datatype": "string",
+              "constraints": {
+                "format": "date"
+              },
+              "key": "effectiveUntil",
+              "definition": "First date on which the assertion stops applying, exclusive. An omitted end leaves the period open."
+            },
+            {
+              "id": "bob:LifeRecord.dueOn",
+              "datatype": "string",
+              "constraints": {
+                "format": "date"
+              },
+              "key": "dueOn",
+              "definition": "Source-stated due date of this obligation or action."
+            },
+            {
+              "id": "bob:LifeRecord.summary",
+              "datatype": "string",
+              "key": "summary",
+              "definition": "A concise account of what this specific record says."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:LifeRecord"
+        },
+        {
+          "id": "bob:PlannedActivity",
+          "label": "Planned activity",
+          "parent": "bob:LifeRecord",
+          "definition": "An individual activity or commitment. Its state and evidence distinguish an intention, a confirmed arrangement, an actual occurrence and a cancellation.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:PlannedActivity"
+        },
+        {
+          "id": "bob:DatedInterval",
+          "label": "Dated interval",
+          "definition": "A date-specific period with explicit timezone context that anchors a scheduled or observed activity.",
+          "properties": [
+            {
+              "id": "bob:DatedInterval.startAt",
+              "datatype": "string",
+              "constraints": {
+                "format": "date-time"
+              },
+              "key": "startAt",
+              "definition": "Start timestamp with a UTC offset or Z."
+            },
+            {
+              "id": "bob:DatedInterval.endAt",
+              "datatype": "string",
+              "constraints": {
+                "format": "date-time"
+              },
+              "key": "endAt",
+              "definition": "Exclusive end timestamp with a UTC offset or Z."
+            },
+            {
+              "id": "bob:DatedInterval.timeZone",
+              "datatype": "string",
+              "key": "timeZone",
+              "definition": "Region name for interpreting and displaying local time, such as Asia/Shanghai."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:DatedInterval"
+        },
+        {
+          "id": "bob:Routine",
+          "label": "Routine",
+          "parent": "bob:LifeRecord",
+          "definition": "A recurring intention or responsibility. Each actual occurrence is recorded separately.",
+          "properties": [
+            {
+              "id": "bob:Routine.recurrence",
+              "datatype": "string",
+              "key": "recurrence",
+              "definition": "A human-readable recurrence and applicability condition."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Routine"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:lifeFor",
+          "definition": "The record concerns this person.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:lifeAt",
+          "definition": "The recorded activity or arrangement is based at this place.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:lifeDuring",
+          "definition": "The record describes an activity or arrangement for this dated interval.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:DatedInterval"
+          ]
+        },
+        {
+          "id": "bob:evidencedBy",
+          "definition": "The record is supported by the identified source or exact document version.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:SourceRecord",
+            "bob:DocumentVersion"
+          ]
+        },
+        {
+          "id": "bob:supersedesRecord",
+          "definition": "The newer record replaces the earlier assertion about the same subject from its effective date. Both records remain available as history.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:LifeRecord"
+          ]
+        },
+        {
+          "id": "bob:lifeProject",
+          "definition": "The living record provides context for this existing project.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:Project"
+          ]
+        },
+        {
+          "id": "bob:lifeTask",
+          "definition": "The recorded fact or activity motivates or supplies evidence for this actionable task.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:Task"
+          ]
+        },
+        {
+          "id": "bob:responsiblePerson",
+          "definition": "The record names this person as responsible for an action. Agent permissions come from the platform authorization ledger.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:occurrenceOf",
+          "definition": "This individual activity is an instance of the recurring routine.",
+          "domain": [
+            "bob:PlannedActivity"
+          ],
+          "range": [
+            "bob:Routine"
+          ]
+        },
+        {
+          "id": "bob:calendarEntry",
+          "definition": "This activity is represented by the linked calendar entry.",
+          "domain": [
+            "bob:PlannedActivity"
+          ],
+          "range": [
+            "bob:CalendarEvent"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:relationships",
+      "name": "Household and relationships",
+      "dependencies": [
+        "bob:life-log"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Household",
+          "label": "Household",
+          "definition": "A group whose members share household responsibilities, arrangements or a place to live.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Household"
+        },
+        {
+          "id": "bob:PersonalRelationship",
+          "label": "Personal relationship",
+          "parent": "bob:LifeRecord",
+          "definition": "The subject’s recorded relationship to another person, within an applicable period.",
+          "properties": [
+            {
+              "id": "bob:PersonalRelationship.kind",
+              "datatype": "string",
+              "key": "kind",
+              "definition": "The relationship from the subject’s perspective, such as sister, friend or housemate."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:PersonalRelationship"
+        },
+        {
+          "id": "bob:Pet",
+          "label": "Pet",
+          "definition": "An animal for which people in the owner’s life arrange care.",
+          "properties": [
+            {
+              "id": "bob:Pet.species",
+              "datatype": "string",
+              "key": "species",
+              "definition": "The species recorded for this pet."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Pet"
+        },
+        {
+          "id": "bob:CarePlan",
+          "label": "Care plan",
+          "parent": "bob:PlannedActivity",
+          "definition": "An arrangement for a named person to help someone or care for a pet. Responsibility, confirmation and the time window apply to this specific arrangement.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:CarePlan"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:inHousehold",
+          "definition": "The person is part of this household.",
+          "domain": [
+            "bob:Person"
+          ],
+          "range": [
+            "bob:Household"
+          ]
+        },
+        {
+          "id": "bob:relationshipWith",
+          "definition": "The personal relationship connects the record’s subject to this other person.",
+          "domain": [
+            "bob:PersonalRelationship"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:caredForBy",
+          "definition": "This person ordinarily cares for the pet.",
+          "domain": [
+            "bob:Pet"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:careForPet",
+          "definition": "This care arrangement is for the pet.",
+          "domain": [
+            "bob:CarePlan"
+          ],
+          "range": [
+            "bob:Pet"
+          ]
+        },
+        {
+          "id": "bob:careForPerson",
+          "definition": "This care arrangement is for the person.",
+          "domain": [
+            "bob:CarePlan"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:forHousehold",
+          "definition": "The arrangement or record is relevant to this household.",
+          "domain": [
+            "bob:LifeRecord"
+          ],
+          "range": [
+            "bob:Household"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:home",
+      "name": "Home and belongings",
+      "dependencies": [
+        "bob:life-log"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Home",
+          "label": "Home",
+          "parent": "bob:Place",
+          "definition": "A place used as a residence. Separate residence records track who lived there and when.",
+          "properties": [
+            {
+              "id": "bob:Home.address",
+              "datatype": "string",
+              "key": "address",
+              "definition": "The recorded address of the residence."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Home"
+        },
+        {
+          "id": "bob:Residence",
+          "label": "Residence record",
+          "parent": "bob:LifeRecord",
+          "definition": "A person’s occupancy of a particular home for a stated period. A prior residence remains evidence of the previous address.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Residence"
+        },
+        {
+          "id": "bob:Move",
+          "label": "Move",
+          "parent": "bob:PlannedActivity",
+          "definition": "An individual relocation between two places.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Move"
+        },
+        {
+          "id": "bob:Equipment",
+          "label": "Equipment",
+          "definition": "An individual device or durable item the household can own, use, or maintain.",
+          "properties": [
+            {
+              "id": "bob:Equipment.model",
+              "datatype": "string",
+              "key": "model",
+              "definition": "The recorded manufacturer or catalog model identifier."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Equipment"
+        },
+        {
+          "id": "bob:Part",
+          "label": "Part or consumable",
+          "definition": "An identifiable replacement component or consumable, distinct from the device it can fit.",
+          "properties": [
+            {
+              "id": "bob:Part.model",
+              "datatype": "string",
+              "key": "model",
+              "definition": "The recorded part or consumable model identifier."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Part"
+        },
+        {
+          "id": "bob:MaintenanceRecord",
+          "label": "Maintenance record",
+          "parent": "bob:LifeRecord",
+          "definition": "A sourced maintenance action. Its state and date establish whether and when the service actually took place.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:MaintenanceRecord"
+        },
+        {
+          "id": "bob:Warranty",
+          "label": "Warranty",
+          "parent": "bob:LifeRecord",
+          "definition": "A recorded coverage term with a validity period or deadline and an exact supporting document.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Warranty"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:residenceAt",
+          "definition": "The residency record identifies this home.",
+          "domain": [
+            "bob:Residence"
+          ],
+          "range": [
+            "bob:Home"
+          ]
+        },
+        {
+          "id": "bob:moveFrom",
+          "definition": "This place was the origin of the move.",
+          "domain": [
+            "bob:Move"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:moveTo",
+          "definition": "This place was the destination of the move.",
+          "domain": [
+            "bob:Move"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:keptAt",
+          "definition": "The device or part is currently kept at this place.",
+          "domain": [
+            "bob:Equipment",
+            "bob:Part"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:maintains",
+          "definition": "The maintenance action concerns this device.",
+          "domain": [
+            "bob:MaintenanceRecord"
+          ],
+          "range": [
+            "bob:Equipment"
+          ]
+        },
+        {
+          "id": "bob:usesPart",
+          "definition": "The maintenance record identifies this part used or required for the action.",
+          "domain": [
+            "bob:MaintenanceRecord"
+          ],
+          "range": [
+            "bob:Part"
+          ]
+        },
+        {
+          "id": "bob:compatibleWith",
+          "definition": "The part is documented as fitting this device.",
+          "domain": [
+            "bob:Part"
+          ],
+          "range": [
+            "bob:Equipment"
+          ]
+        },
+        {
+          "id": "bob:coversEquipment",
+          "definition": "The warranty terms cover this device.",
+          "domain": [
+            "bob:Warranty"
+          ],
+          "range": [
+            "bob:Equipment"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:travel",
+      "name": "Travel and mobility",
+      "dependencies": [
+        "bob:life-log",
+        "bob:relationships"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Trip",
+          "label": "Trip",
+          "parent": "bob:PlannedActivity",
+          "definition": "An organized journey whose date-specific legs, plans and reservations can be inspected separately.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Trip"
+        },
+        {
+          "id": "bob:JourneyLeg",
+          "label": "Journey leg",
+          "parent": "bob:PlannedActivity",
+          "definition": "A segment of movement between places, with a planned or actual interval.",
+          "properties": [
+            {
+              "id": "bob:JourneyLeg.mode",
+              "datatype": "string",
+              "key": "mode",
+              "definition": "The recorded mode of transportation."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:JourneyLeg"
+        },
+        {
+          "id": "bob:TravelBooking",
+          "label": "Travel booking",
+          "parent": "bob:LifeRecord",
+          "definition": "A travel booking record whose state is established by the supporting evidence.",
+          "properties": [
+            {
+              "id": "bob:TravelBooking.reference",
+              "datatype": "string",
+              "key": "reference",
+              "definition": "The non-credential booking reference recorded for lookup."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:TravelBooking"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:tripIncludes",
+          "definition": "The trip includes this leg.",
+          "domain": [
+            "bob:Trip"
+          ],
+          "range": [
+            "bob:JourneyLeg"
+          ]
+        },
+        {
+          "id": "bob:tripActivity",
+          "definition": "This planned activity forms part of the trip, such as a meal or a visit.",
+          "domain": [
+            "bob:Trip"
+          ],
+          "range": [
+            "bob:PlannedActivity"
+          ]
+        },
+        {
+          "id": "bob:bookedForTrip",
+          "definition": "The booking pertains to this trip.",
+          "domain": [
+            "bob:TravelBooking"
+          ],
+          "range": [
+            "bob:Trip"
+          ]
+        },
+        {
+          "id": "bob:leavesFrom",
+          "definition": "The leg starts at this place.",
+          "domain": [
+            "bob:JourneyLeg"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:arrivesAt",
+          "definition": "The leg ends at this place.",
+          "domain": [
+            "bob:JourneyLeg"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:travelsWith",
+          "definition": "This person accompanies the trip’s subject.",
+          "domain": [
+            "bob:Trip"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:requiresCare",
+          "definition": "The trip depends on this distinct care arrangement during the absence.",
+          "domain": [
+            "bob:Trip"
+          ],
+          "range": [
+            "bob:CarePlan"
+          ]
+        },
+        {
+          "id": "bob:bookingVenue",
+          "definition": "The booking identifies this service location.",
+          "domain": [
+            "bob:TravelBooking"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:food",
+      "name": "Meals and shopping",
+      "dependencies": [
+        "bob:life-log",
+        "bob:home"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Meal",
+          "label": "Meal",
+          "parent": "bob:PlannedActivity",
+          "definition": "An individual meal arrangement or a recorded meal. Ingredients and participants can be referenced separately.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Meal"
+        },
+        {
+          "id": "bob:FoodItem",
+          "label": "Food item",
+          "definition": "An identifiable food or ingredient that can appear in meal plans or household inventory.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:FoodItem"
+        },
+        {
+          "id": "bob:StockRecord",
+          "label": "Stock record",
+          "parent": "bob:LifeRecord",
+          "definition": "Evidence of what was on hand at a date or during a stated period.",
+          "properties": [
+            {
+              "id": "bob:StockRecord.quantity",
+              "datatype": "number",
+              "key": "quantity",
+              "definition": "The recorded amount on hand."
+            },
+            {
+              "id": "bob:StockRecord.unit",
+              "datatype": "string",
+              "key": "unit",
+              "definition": "The unit associated with the recorded quantity."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:StockRecord"
+        },
+        {
+          "id": "bob:Purchase",
+          "label": "Purchase",
+          "parent": "bob:LifeRecord",
+          "definition": "A record of acquiring food, equipment or parts, with the supporting receipt where available.",
+          "properties": [
+            {
+              "id": "bob:Purchase.amount",
+              "datatype": "number",
+              "key": "amount",
+              "definition": "Amount as shown on the supporting record."
+            },
+            {
+              "id": "bob:Purchase.currency",
+              "datatype": "string",
+              "key": "currency",
+              "definition": "The currency code used for the amount."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Purchase"
+        },
+        {
+          "id": "bob:DietPreference",
+          "label": "Food preference or restriction",
+          "parent": "bob:Preference",
+          "definition": "A person’s documented food choice or restriction in the scope stated by the record.",
+          "properties": [
+            {
+              "id": "bob:DietPreference.strength",
+              "datatype": "string",
+              "constraints": {
+                "enum": [
+                  "preference",
+                  "constraint"
+                ]
+              },
+              "key": "strength",
+              "definition": "Whether the person treats this choice as a preference or a hard constraint."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:DietPreference"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:mealUses",
+          "definition": "The meal uses or is planned to use the food item.",
+          "domain": [
+            "bob:Meal"
+          ],
+          "range": [
+            "bob:FoodItem"
+          ]
+        },
+        {
+          "id": "bob:stockOf",
+          "definition": "The stock record counts this food item.",
+          "domain": [
+            "bob:StockRecord"
+          ],
+          "range": [
+            "bob:FoodItem"
+          ]
+        },
+        {
+          "id": "bob:purchaseIncludes",
+          "definition": "The purchase includes this food item, device or part.",
+          "domain": [
+            "bob:Purchase"
+          ],
+          "range": [
+            "bob:FoodItem",
+            "bob:Equipment",
+            "bob:Part"
+          ]
+        },
+        {
+          "id": "bob:prefersFood",
+          "definition": "This food preference or restriction refers to the item. Its direction and strength come from the preference record.",
+          "domain": [
+            "bob:DietPreference"
+          ],
+          "range": [
+            "bob:FoodItem"
+          ]
+        },
+        {
+          "id": "bob:stockFromPurchase",
+          "definition": "The inventory record is linked to this documented purchase.",
+          "domain": [
+            "bob:StockRecord"
+          ],
+          "range": [
+            "bob:Purchase"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:wellbeing",
+      "name": "Health, exercise and care",
+      "dependencies": [
+        "bob:life-log",
+        "bob:relationships"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Appointment",
+          "label": "Appointment",
+          "parent": "bob:PlannedActivity",
+          "definition": "A booked, proposed or attended visit or appointment. The record describes its logistics and stated purpose.",
+          "properties": [
+            {
+              "id": "bob:Appointment.purpose",
+              "datatype": "string",
+              "key": "purpose",
+              "definition": "The stated reason or category of the appointment."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Appointment"
+        },
+        {
+          "id": "bob:ExerciseSession",
+          "label": "Exercise session",
+          "parent": "bob:PlannedActivity",
+          "definition": "A specific intended or completed exercise activity, separate from a general fitness routine.",
+          "properties": [
+            {
+              "id": "bob:ExerciseSession.activity",
+              "datatype": "string",
+              "key": "activity",
+              "definition": "The recorded type of exercise."
+            },
+            {
+              "id": "bob:ExerciseSession.minutes",
+              "datatype": "integer",
+              "key": "minutes",
+              "definition": "Minutes planned or actually recorded, interpreted with the session’s state."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:ExerciseSession"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:appointmentForCare",
+          "definition": "The appointment is part of the recorded care arrangement.",
+          "domain": [
+            "bob:Appointment"
+          ],
+          "range": [
+            "bob:CarePlan"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:admin",
+      "name": "Bills and personal administration",
+      "dependencies": [
+        "bob:life-log"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Subscription",
+          "label": "Subscription",
+          "parent": "bob:LifeRecord",
+          "definition": "A dated version of a recurring service arrangement. Changed terms and delivery addresses can be represented by a successor record.",
+          "properties": [
+            {
+              "id": "bob:Subscription.provider",
+              "datatype": "string",
+              "key": "provider",
+              "definition": "The provider as identified on the agreement."
+            },
+            {
+              "id": "bob:Subscription.amount",
+              "datatype": "number",
+              "key": "amount",
+              "definition": "Amount as shown on the supporting record."
+            },
+            {
+              "id": "bob:Subscription.currency",
+              "datatype": "string",
+              "key": "currency",
+              "definition": "The currency code used for the amount."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Subscription"
+        },
+        {
+          "id": "bob:Bill",
+          "label": "Bill",
+          "parent": "bob:LifeRecord",
+          "definition": "A dated claim for an amount owed, distinct from a payment that settles it.",
+          "properties": [
+            {
+              "id": "bob:Bill.amount",
+              "datatype": "number",
+              "key": "amount",
+              "definition": "Amount as shown on the supporting record."
+            },
+            {
+              "id": "bob:Bill.currency",
+              "datatype": "string",
+              "key": "currency",
+              "definition": "The currency code used for the amount."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Bill"
+        },
+        {
+          "id": "bob:DocumentRenewal",
+          "label": "Document renewal",
+          "parent": "bob:LifeRecord",
+          "definition": "An obligation or application to renew a specific personal document. The dated status or source records evidence separately from a calendar reminder.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:DocumentRenewal"
+        },
+        {
+          "id": "bob:Payment",
+          "label": "Payment record",
+          "parent": "bob:LifeRecord",
+          "definition": "Evidence of a specific payment or recorded payment attempt. Its state establishes whether the amount was actually paid.",
+          "properties": [
+            {
+              "id": "bob:Payment.amount",
+              "datatype": "number",
+              "key": "amount",
+              "definition": "Amount as shown on the supporting record."
+            },
+            {
+              "id": "bob:Payment.currency",
+              "datatype": "string",
+              "key": "currency",
+              "definition": "The currency code used for the amount."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:Payment"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:mailingAddress",
+          "definition": "This place is the mailing or delivery address recorded for the arrangement during its validity period.",
+          "domain": [
+            "bob:Subscription",
+            "bob:Bill",
+            "bob:DocumentRenewal"
+          ],
+          "range": [
+            "bob:Place"
+          ]
+        },
+        {
+          "id": "bob:chargesFor",
+          "definition": "The bill claims a charge under this subscription.",
+          "domain": [
+            "bob:Bill"
+          ],
+          "range": [
+            "bob:Subscription"
+          ]
+        },
+        {
+          "id": "bob:settlesBill",
+          "definition": "The payment was recorded against this bill. The payment’s state and amount establish whether and how much was settled.",
+          "domain": [
+            "bob:Payment"
+          ],
+          "range": [
+            "bob:Bill"
+          ]
+        },
+        {
+          "id": "bob:renewsDocument",
+          "definition": "This renewal application or obligation concerns the document.",
+          "domain": [
+            "bob:DocumentRenewal"
+          ],
+          "range": [
+            "bob:Document"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:learning",
+      "name": "Learning and creative projects",
+      "dependencies": [
+        "bob:life-log"
+      ],
+      "concepts": [
+        {
+          "id": "bob:Practice",
+          "label": "Practice session",
+          "parent": "bob:PlannedActivity",
+          "definition": "An identifiable practice session with a goal, evidence and progress that can be inspected over time.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:Practice"
+        },
+        {
+          "id": "bob:LearningNote",
+          "label": "Learning note",
+          "parent": "bob:DocumentVersion",
+          "definition": "A versioned note that records observation, feedback or a correction from learning or practice.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:LearningNote"
+        },
+        {
+          "id": "bob:CreativeProject",
+          "label": "Creative project",
+          "parent": "bob:Project",
+          "definition": "An organized personal creative project, with the goals and tasks defined by the common project vocabulary.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:CreativeProject"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:practicesFor",
+          "definition": "The practice session works toward this goal.",
+          "domain": [
+            "bob:Practice"
+          ],
+          "range": [
+            "bob:Goal"
+          ]
+        },
+        {
+          "id": "bob:practiceUses",
+          "definition": "The practice uses this document or learning resource.",
+          "domain": [
+            "bob:Practice"
+          ],
+          "range": [
+            "bob:Document"
+          ]
+        },
+        {
+          "id": "bob:noteAboutPractice",
+          "definition": "The learning note records feedback or observations about this practice session.",
+          "domain": [
+            "bob:LearningNote"
+          ],
+          "range": [
+            "bob:Practice"
+          ]
+        }
+      ],
+      "owner": "Bob"
+    },
+    {
+      "id": "bob:leisure",
+      "name": "Leisure and community",
+      "dependencies": [
+        "bob:life-log"
+      ],
+      "concepts": [
+        {
+          "id": "bob:MediaItem",
+          "label": "Media item",
+          "parent": "bob:Document",
+          "definition": "An information work such as a book, film or podcast that can be discussed or experienced.",
+          "properties": [
+            {
+              "id": "bob:MediaItem.medium",
+              "datatype": "string",
+              "key": "medium",
+              "definition": "The medium in which the work is experienced."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:MediaItem"
+        },
+        {
+          "id": "bob:LeisureActivity",
+          "label": "Leisure or community activity",
+          "parent": "bob:PlannedActivity",
+          "definition": "An individual leisure or community plan or experience associated with people, a location, time and any relevant media.",
+          "properties": [],
+          "uri": "urn:agent-on-request:research:bob:ontology:LeisureActivity"
+        },
+        {
+          "id": "bob:ExperienceNote",
+          "label": "Experience note",
+          "parent": "bob:LifeRecord",
+          "definition": "A dated personal reaction to an actual or planned leisure activity or a work.",
+          "properties": [
+            {
+              "id": "bob:ExperienceNote.opinion",
+              "datatype": "string",
+              "key": "opinion",
+              "definition": "The reaction expressed by the person, distinct from a description of facts."
+            },
+            {
+              "id": "bob:ExperienceNote.rating",
+              "datatype": "number",
+              "key": "rating",
+              "definition": "A numeric rating if the person gave one."
+            }
+          ],
+          "uri": "urn:agent-on-request:research:bob:ontology:ExperienceNote"
+        }
+      ],
+      "relations": [
+        {
+          "id": "bob:experienceOf",
+          "definition": "The reaction describes this activity or work.",
+          "domain": [
+            "bob:ExperienceNote"
+          ],
+          "range": [
+            "bob:LeisureActivity",
+            "bob:MediaItem"
+          ]
+        },
+        {
+          "id": "bob:attendsWith",
+          "definition": "This person joins the leisure activity alongside its subject.",
+          "domain": [
+            "bob:LeisureActivity"
+          ],
+          "range": [
+            "bob:Person"
+          ]
+        },
+        {
+          "id": "bob:hostedBy",
+          "definition": "This organization hosts the activity.",
+          "domain": [
+            "bob:LeisureActivity"
+          ],
+          "range": [
+            "bob:Organization"
+          ]
+        },
+        {
+          "id": "bob:leisureUses",
+          "definition": "The activity concerns or involves this work.",
+          "domain": [
+            "bob:LeisureActivity"
+          ],
+          "range": [
+            "bob:MediaItem"
+          ]
+        }
+      ],
+      "owner": "Bob"
     }
   ],
-  "hash": "a738ede62ce5ccec08261ccbdae757c8ef1b6aa64005a7e1adcf343d70d9fb81"
+  "hash": "cb1fb77b6dcc781aadf4b79d3e617f568ed8da382a92022d392684dd8c3ad74e"
 }

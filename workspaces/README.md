@@ -18,3 +18,9 @@ node --test test/research-workspace-seeds.test.mjs
 每个角色独立维护 `skills/<id>/SKILL.md`。技能可在 `skills.json` 里声明配套动作，给出动作 ID、用途、同目录 JavaScript 文件名和适用上下文。把代码和正文一起审阅并更新 manifest。`skill_action` 按已认证的角色和任务查找动作，只将该上下文的结构化数据交给代码。配套函数用 `function run(input)` 接收并返回 JSON。授权、投递和回执通过平台工具处理。
 
 `demo/environment/` 保存双方可独立取得的公共会议与模拟场地信息。各角色的可选演示数据位于 `demo/environment/workspaces/alice.json` 和 `demo/environment/workspaces/bob.json`，包括日程、资料、兴趣和个人报告标注。文件存在时按各自 workspace manifest 的指纹校验，缺少文件或某项数据时使用空数组。加载的文件也保存在本轮种子快照中。`demo/acceptance/` 的参考对应仅供测试。
+
+## Bob 的个人档案
+
+Bob 的生活领域复用本方已有的人、地点、时间、任务、偏好与来源。`bob/ontology.json` 定义家人和照护、住处和物品、出行、饮食、日常健康与运动、账单与个人行政、学习和休闲。`bob/knowledge.json` 使用同一位虚构主人的生活历史来连接这些领域，每条记录保留来源。档案同时保存已失效的记录与仍有效的安排。
+
+在 Bob 主人视角，可以直接询问出差期间的照护、到期事项和分工，也可以追溯搬家前后的地址、订阅与设备维护。Hermes 通过 `owner_knowledge_search` 按需取回本场 Bob 图谱中的记录及相关关系。Alice 收到的能力目录仍由 Bob 的 `publishedSkillIds` 控制，实际个人资料按平台授权和投递规则处理。

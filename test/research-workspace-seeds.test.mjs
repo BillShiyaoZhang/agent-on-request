@@ -5,9 +5,12 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { matchesResearchPresentationSeed, researchProfile, researchSeedHash, researchWorkspaceManifest, researchConference, validateResearchProfile } from '../src/research-profiles.mjs';
+import { matchesResearchPresentationSeed, researchProfile, researchSeedHash, researchWorkspaceManifest, researchConference, selectWorkingOntology, validateResearchProfile } from '../src/research-profiles.mjs';
 import { hashPayload } from '../src/runtime-helpers.mjs';
 import { loadWorkspaceSkillActions } from '../src/workspace-skill-actions.mjs';
+
+const bobPersonalSkills = ['personal-records', 'coordinate-everyday-plans', 'review-due-commitments'];
+const bobLivingModules = ['life-log', 'relationships', 'home', 'travel', 'food', 'wellbeing', 'admin', 'learning', 'leisure'];
 
 async function isolatedRole(t, role, { withScenario = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'research-role-seed-'));
@@ -35,7 +38,7 @@ test('each researcher initializes from only its own complete workspace without p
     const { module } = await isolatedRole(t, role);
     const profile = module.researchProfile(role);
     assert.deepEqual(validateResearchProfile(profile), { valid: true, errors: [] });
-    assert.equal(profile.skills.length, 7);
+    assert.equal(profile.skills.length, role === 'Bob' ? 7 + bobPersonalSkills.length : 7);
     assert.ok(profile.ontology.modules.some(item => item.id.endsWith(':personal')));
     assert.equal(profile.seed.hash, researchSeedHash(role));
     assert.equal(profile.seed.scenarioHash, undefined);
@@ -51,7 +54,7 @@ test('manifest fingerprints cover own installed skills and reproducible initial 
     const { hash, ...body } = manifest;
     assert.equal(hash, hashPayload(body));
     assert.equal(hash, profile.seed.manifestHash);
-    assert.deepEqual(profile.publishedSkillIds, profile.skills.map(skill => skill.id));
+    assert.deepEqual(profile.publishedSkillIds, profile.skills.map(skill => skill.id).filter(id => !bobPersonalSkills.includes(id)));
     for (const skill of profile.skills) {
       assert.ok(skill.path.startsWith(`workspaces/${role.toLowerCase()}/skills/`));
       const document = await readFile(new URL(`../${skill.path}`, import.meta.url), 'utf8');
@@ -66,6 +69,59 @@ test('manifest fingerprints cover own installed skills and reproducible initial 
     assert.ok(!JSON.stringify(profile).includes('provenance/transparency as related'));
   }
   assert.ok(researchConference().reports.every(report => !Object.hasOwn(report, 'topics')));
+});
+
+test('Bob’s everyday ontology imports the types used by its cross-domain relationships', () => {
+  const profile = researchProfile('Bob');
+  const alice = researchProfile('Alice');
+  const modules = profile.ontology.modules.map(module => module.id);
+  for (const name of bobLivingModules) {
+    const id = `bob:${name}`;
+    assert(modules.includes(id));
+    const selected = selectWorkingOntology('Bob', { type: 'general', moduleIds: [id] }, profile).modules;
+    const concepts = new Set(selected.flatMap(module => module.concepts.map(concept => concept.id)));
+    const own = selected.find(module => module.id === id);
+    for (const concept of own.concepts) assert(!concept.parent || concepts.has(concept.parent), concept.id);
+    for (const relation of own.relations) {
+      for (const endpoint of [...relation.domain, ...relation.range]) assert(endpoint === '*' || concepts.has(endpoint), `${relation.id}: ${endpoint}`);
+    }
+    assert(!alice.ontology.modules.some(module => module.id === `alice:${name}`));
+  }
+  assert(bobPersonalSkills.every(id => profile.skills.some(skill => skill.id === id) && !profile.publishedSkillIds.includes(id)));
+  assert(bobPersonalSkills.every(id => !alice.skills.some(skill => skill.id === id)));
+});
+
+test('Bob’s private records connect a trip to delegated care and a move to current household administration', () => {
+  const { nodes, edges } = researchProfile('Bob').knowledge;
+  const records = new Map(nodes.map(node => [node.id, node]));
+  function checkPath(steps) {
+    for (const [source, relation, target] of steps) {
+      const from = `bob:${source}`, to = `bob:${target}`;
+      assert(edges.some(edge => edge.source === from && edge.relation === `bob:${relation}` && edge.target === to), `${source} ${relation} ${target}`);
+      for (const id of [from, to]) {
+        assert.equal(records.get(id).visibility, 'private', id);
+        assert(records.has(records.get(id).source), `${id} has a traceable source record`);
+      }
+    }
+  }
+  checkPath([
+    ['trip-suzhou', 'requiresCare', 'care-doudou-suzhou'],
+    ['care-doudou-suzhou', 'responsiblePerson', 'person-mei'],
+    ['trip-suzhou', 'lifeTask', 'task-pretrip-checks'],
+    ['bill-reading-club-dec', 'lifeTask', 'task-pretrip-checks'],
+    ['renew-library-card', 'lifeTask', 'task-pretrip-checks'],
+  ]);
+  checkPath([
+    ['move-riverwalk', 'moveTo', 'home-riverwalk'],
+    ['residence-current', 'residenceAt', 'home-riverwalk'],
+    ['water-filter', 'keptAt', 'home-riverwalk'],
+    ['filter-maintenance-nov', 'maintains', 'water-filter'],
+    ['filter-maintenance-nov', 'usesPart', 'filter-af-cf2'],
+    ['bill-reading-club-dec', 'chargesFor', 'subscription-reading-club'],
+    ['subscription-reading-club', 'mailingAddress', 'home-riverwalk'],
+  ]);
+  assert.equal(records.get('bob:residence-cedar').properties.effectiveUntil, records.get('bob:residence-current').properties.effectiveFrom);
+  assert.equal(records.get('bob:residence-current').properties.effectiveFrom, '2026-11-01');
 });
 
 test('mutating one returned profile cannot contaminate the next audience or the other researcher', () => {

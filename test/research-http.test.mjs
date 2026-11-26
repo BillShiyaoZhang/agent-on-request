@@ -142,8 +142,80 @@ test('ordinary chat admits a typed capability inquiry with an authenticated send
   assert.equal((await call(`${path}/end`, owner.token, {})).status, 200);
 });
 
-test('audience projection keeps Bob authority and private facts behind the owner boundary, and uses verified receipts', async t => {
-  const { app, call } = await fixture(t, { openControls: true });
+test('Bob’s active owner conversation searches its own bounded graph and only signed received evidence', async t => {
+  const keys = { Alice: 'explorer-alice-http-knowledge-token', Bob: 'explorer-bob-http-knowledge-token' };
+  const waiting = Object.fromEntries(['Alice', 'Bob'].map(role => [role, Promise.withResolvers()]));
+  const { app, call } = await fixture(t, {
+    researchChatAgentCredentials: keys,
+    researchNative: { async run() { return { status: 'completed' }; } },
+    researchChatNative: { async run(context) {
+      const runId = `run_knowledge_${context.role}`;
+      context.onAdmitted(runId);
+      waiting[context.role].resolve({ ...context, runId });
+      if (!context.signal.aborted) await new Promise(resolve => context.signal.addEventListener('abort', resolve, { once: true }));
+      return 'Stopped';
+    } }
+  });
+  const { workspaceId, token: alice } = (await call('/api/experience/workspaces', null, {})).data;
+  const path = `/api/research/workspaces/${workspaceId}`;
+  const operator = (await call('/api/admin/login', null, { pin: 'research-http-test-pin' })).data.token;
+  const bob = (await call(`/api/experience/workspaces/${workspaceId}/bob`, operator, {})).data.token;
+  assert.equal((await call(`${path}/tasks`, alice, { type: 'schedule' })).status, 201);
+  const workspace = app.collaboration.get(workspaceId);
+  const delivered = workspace.messages.find(message => message.to === 'Bob');
+  assert(delivered?.signature && delivered.receipt?.signature);
+  const falseId = 'op:fake-delivery';
+  workspace.messages.push({ ...delivered, id: falseId, receipt: { ...delivered.receipt, operationId: falseId } });
+  assert.equal((await call(`${path}/chat`, bob, { text: 'What do we know?' })).status, 202);
+  assert.equal((await call(`${path}/chat`, alice, { text: 'Help with my work.' })).status, 202);
+  const privateRun = await waiting.Bob.promise, peerRun = await waiting.Alice.promise;
+  assert.match(privateRun.instructions, /owner_knowledge_search/);
+  assert.doesNotMatch(privateRun.instructions, /knowledge:|received:|bob:observation"/);
+  assert.doesNotMatch(peerRun.instructions, /owner_knowledge_search|bob:trip-suzhou|Suzhou work trip/);
+  assert.equal((await call(`${path}/audience`, keys.Alice)).status, 401);
+  assert.equal((await call(`${path}/audience`, keys.Bob)).status, 401);
+  const callback = '/api/research/chat-agent-tools';
+  const search = ({ runId, sessionId }, args) => ({ runId, sessionId, name: 'owner_knowledge_search', arguments: args });
+  const exact = { ids: ['bob:observation'], hops: 0 };
+  assert.equal((await call(callback, bob, search(privateRun, exact))).status, 401);
+  assert.equal((await call(callback, keys.Alice, search(privateRun, exact))).data.error.code, 'CHAT_AGENT_SCOPE');
+  assert.equal((await call(callback, keys.Alice, search(peerRun, exact))).data.error.code, 'CHAT_KNOWLEDGE_SCOPE');
+  for (const invalid of ([{}, { query: ' ' }, { ids: ['bob:self', 'bob:self'] }, { ...exact, role: 'Alice' }, { ...exact, workspaceId: 'other' },
+    { ...exact, hops: 3 }, { ...exact, limit: 25 }, { query: 'a'.repeat(201) }])) {
+    assert.equal((await call(callback, keys.Bob, search(privateRun, invalid))).data.error.code, 'CHAT_KNOWLEDGE_INPUT');
+  }
+  const hit = (await call(callback, keys.Bob, search(privateRun, exact))).data;
+  assert.equal(hit.owner, 'Bob');
+  assert.deepEqual(hit.matchedIds, exact.ids);
+  assert.equal(hit.nodes[0].id, exact.ids[0]);
+  assert.ok(hit.nodes[0].source);
+  assert.deepEqual(hit.edges, []);
+  const linked = (await call(callback, keys.Bob, search(privateRun, { ...exact, hops: 2, limit: 2 }))).data;
+  assert.equal(linked.nodes.length, 2);
+  assert.ok(linked.edges.length);
+  assert.equal(linked.truncated, true);
+  const evidence = (await call(callback, keys.Bob, search(privateRun, { ids: [delivered.id, falseId, 'alice:claim'], hops: 0 }))).data;
+  assert.deepEqual(evidence.matchedIds, [delivered.id]);
+  assert.deepEqual(evidence.nodes[0].properties, delivered.payload);
+  assert.equal(evidence.nodes[0].source.operationId, delivered.id);
+  assert.deepEqual(Object.keys(evidence).sort(), ['edges', 'matchedIds', 'nodes', 'ontologyVersion', 'owner', 'truncated']);
+  const large = { ...hit.nodes[0], id: 'bob:large-test-record', properties: { observation: '证'.repeat(8000) } };
+  workspace.profiles.Bob.knowledge.nodes.push(large);
+  const bounded = (await call(callback, keys.Bob, search(privateRun, { ids: [large.id], hops: 0 }))).data;
+  assert.deepEqual(bounded.matchedIds, [large.id]);
+  assert.equal(bounded.nodes[0].propertiesOmitted, true);
+  assert.equal(bounded.nodes[0].source, large.source);
+  assert.equal(bounded.truncated, true);
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded)) < 24 * 1024);
+  workspace.profiles.Bob.knowledge.nodes.pop();
+  assert.equal(workspace.tasks.length, 1);
+  await call(`${path}/end`, alice, {});
+  assert.equal((await call(callback, keys.Bob, search(privateRun, exact))).data.error.code, 'CHAT_AGENT_SCOPE');
+});
+
+test('the exhibit displays Bob’s reviewed synthetic graph while owner access, agent knowledge and receipts remain scoped', async t => {
+  const researchAgentTokens = { Alice: 'research-alice-http-audience-token', Bob: 'research-bob-http-audience-token' };
+  const { app, call } = await fixture(t, { openControls: true, researchAgentTokens });
   const created = await call('/api/experience/workspaces', null, {});
   assert.equal(created.status, 201);
   const { workspaceId, token: alice } = created.data;
@@ -151,18 +223,46 @@ test('audience projection keeps Bob authority and private facts behind the owner
   const observer = `${root}/audience`;
   const claim = `/api/experience/workspaces/${workspaceId}/bob`;
   assert.equal((await call(observer)).status, 401);
+  assert.equal((await call(observer, researchAgentTokens.Alice)).status, 401);
+  assert.equal((await call(observer, researchAgentTokens.Bob)).status, 401);
   assert.equal((await call(claim, alice, {})).status, 401);
+  assert.equal((await call(claim, researchAgentTokens.Alice, {})).status, 401);
   assert.equal((await call(`/api/admin/research/workspaces/${workspaceId}/claim/Bob`, null, {})).status, 401);
+  const w = app.collaboration.get(workspaceId);
+  const revisedTrip = w.profiles.Bob.knowledge.nodes.find(node => node.id === 'bob:trip-suzhou');
+  const reviewedGraph = structuredClone(w.profiles.Bob.knowledge);
+  const reviewedTrip = structuredClone(revisedTrip);
+  Object.assign(revisedTrip, { label: 'Runtime-only change', properties: { summary: 'BOB_RUNTIME_PRIVATE_DETAILS' },
+    source: 'bob:runtime-only-source', version: '2' });
+  const privateRecord = { ...revisedTrip, id: 'bob:runtime-only-fact', visibility: 'private' };
+  w.profiles.Bob.knowledge.nodes.push(privateRecord);
   const operator = (await call('/api/admin/login', null, { pin: 'research-http-test-pin' })).data.token;
   const bob = (await call(claim, operator, {})).data.token;
   const bobOwner = (await call(observer, bob)).data;
   const aliceOwner = (await call(observer, alice)).data;
-  const privateStudy = bobOwner.agents.Bob.knowledge.nodes.find(node => node.id === 'bob:observation');
-  const projectedStudy = aliceOwner.agents.Bob.knowledge.nodes.find(node => node.id === privateStudy.id);
-  assert.equal(projectedStudy.sample, true);
-  assert.equal(projectedStudy.properties, undefined);
-  assert.equal(projectedStudy.source, undefined);
+  const demoGraph = aliceOwner.agents.Bob.knowledge;
+  assert.equal(demoGraph.scope, 'demo-full');
+  assert.deepEqual(demoGraph.nodes.map(node => node.id).sort(), reviewedGraph.nodes.map(node => node.id).sort());
+  assert.deepEqual(demoGraph.edges.map(edge => edge.id).sort(), reviewedGraph.edges.map(edge => edge.id).sort());
+  const projectedTrip = demoGraph.nodes.find(node => node.id === reviewedTrip.id);
+  assert.equal(projectedTrip.sample, true);
+  assert.equal(projectedTrip.label, reviewedTrip.label);
+  assert.deepEqual(projectedTrip.properties, reviewedTrip.properties);
+  assert.equal(projectedTrip.source, reviewedTrip.source);
+  assert.doesNotMatch(JSON.stringify(demoGraph), /BOB_RUNTIME_PRIVATE_DETAILS|bob:runtime-only-fact|bob:runtime-only-source/);
+  const ownerGraph = bobOwner.agents.Bob.knowledge;
+  assert.equal(ownerGraph.scope, 'owner');
+  assert.deepEqual(ownerGraph.nodes.find(node => node.id === revisedTrip.id), revisedTrip);
+  assert.deepEqual(ownerGraph.nodes.find(node => node.id === privateRecord.id), privateRecord);
   assert.equal(aliceOwner.ownerState.owner, 'Alice');
+  const aliceWorkspace = await call(root, alice);
+  assert.equal(aliceWorkspace.status, 200);
+  assert.equal(aliceWorkspace.data.profile.role, 'Alice');
+  assert.doesNotMatch(JSON.stringify(aliceWorkspace.data), /bob:trip-suzhou|bob:runtime-only-fact|BOB_RUNTIME_PRIVATE_DETAILS/);
+  const query = await call(`${root}/query`, alice, { ids: [reviewedTrip.id, privateRecord.id], hops: 0 });
+  assert.equal(query.status, 200);
+  assert.equal(query.data.owner, 'Alice');
+  assert.deepEqual(query.data.nodes, []);
   assert.ok(bobOwner.agents.Bob.skills.some(skill => skill.id === 'synthesize-findings'));
   assert.ok(aliceOwner.agents.Alice.skills.some(skill => skill.id === 'semantic-review'));
   assert.ok(!aliceOwner.agents.Alice.skills.some(skill => skill.id === 'synthesize-findings'));
@@ -171,11 +271,16 @@ test('audience projection keeps Bob authority and private facts behind the owner
   const delivered = live.timeline.find(event => event.from === 'Bob' && event.receipt);
   assert.equal(delivered.receipt.status, 'received');
   assert.ok(live.agents.Alice.knowledge.nodes.some(node => node.id === delivered.graphNodeId && node.received));
-  const w = app.collaboration.get(workspaceId);
   const ownerState = app.collaboration.view(w, 'Alice');
   ownerState.messages.find(message => message.id === delivered.graphNodeId).receipt.payloadHash = 'bad hash';
   const damaged = researchAudienceState(ownerState, app.collaboration.view(w, 'Bob'), { replay: true });
   assert.equal(damaged.ownerState, undefined);
+  assert.equal(damaged.agents.Bob.knowledge.scope, 'demo-and-received');
+  assert.doesNotMatch(JSON.stringify(damaged.agents.Bob.knowledge), /bob:trip-suzhou|bob:runtime-only-fact/);
+  const replayStudy = damaged.agents.Bob.knowledge.nodes.find(node => node.id === 'bob:observation');
+  assert.equal(replayStudy.sample, true);
+  assert.equal(replayStudy.properties, undefined);
+  assert.equal(replayStudy.source, undefined);
   assert.ok(!damaged.agents.Alice.knowledge.nodes.some(node => node.id === delivered.graphNodeId));
   assert.ok(!damaged.timeline.some(event => event.graphNodeId === delivered.graphNodeId));
   assert.equal((await call(`${root}/end`, alice, {})).status, 200);
@@ -190,7 +295,7 @@ test('research HTTP separates owner authority, operator access, peer knowledge a
   assert.equal(catalog.status, 200);
   assert.deepEqual(catalog.data.tasks, ['schedule', 'select_presentation', 'prepare_discussion']);
   assert.equal(catalog.data.profiles.Alice.ontology.version, '2.0.0');
-  assert.equal(catalog.data.profiles.Bob.skillCount, 7);
+  assert.equal(catalog.data.profiles.Bob.skillCount, 10);
   assert.equal(catalog.data.profiles.Alice.ontology.modules, undefined);
   assert.equal(catalog.data.profiles.Bob.ontology.modules, undefined);
   assert.ok(!JSON.stringify(catalog.data).includes('bob:Finding'));

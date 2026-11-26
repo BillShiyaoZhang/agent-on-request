@@ -106,7 +106,8 @@ class CollaborationToolTests(unittest.TestCase):
 
     def test_registers_a_tool_with_only_model_owned_fields(self):
         context = Mock()
-        tool.register(context)
+        with patch.dict(os.environ, {"DEMO_HERMES_ROLE": "Alice"}):
+            tool.register(context)
         registrations = {entry.kwargs["name"]: entry.kwargs for entry in context.register_tool.call_args_list}
         collaboration = registrations["collaboration_request"]
         for registration in registrations.values():
@@ -122,6 +123,29 @@ class CollaborationToolTests(unittest.TestCase):
         context.register_hook.assert_called_once_with("pre_tool_call", tool._pre_tool_call)
         general = {"recipient": "Bob", "objective": "Compare experience with two approaches", "outcome": "general"}
         self.assertEqual(tool._arguments(tool.TOOL_NAME, general), general)
+
+    @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Bob", "credential-for-role"))
+    @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
+    @patch.object(tool, "_submit", return_value={"owner": "Bob", "nodes": [], "edges": []})
+    def test_knowledge_search_is_bob_only_and_bounded(self, submit, _turn_identity, configure):
+        context = Mock()
+        with patch.dict(os.environ, {"DEMO_HERMES_ROLE": "Bob"}):
+            tool.register(context)
+            self.assertIsNone(tool._pre_tool_call(tool_name="owner_knowledge_search"))
+        registrations = {entry.kwargs["name"]: entry.kwargs for entry in context.register_tool.call_args_list}
+        self.assertEqual(registrations["owner_knowledge_search"]["schema"]["parameters"], tool.KNOWLEDGE_PARAMETERS)
+        for invalid in ({}, {"query": " "}, {"query": "a" * 201}, {"ids": ["bob:self"] * 2}, {"ids": ["bob:self"], "hops": True},
+                        {"type": "bob:Trip", "hops": 3}, {"type": "bob:Trip", "limit": 25}, {"type": "bob:Trip", "role": "Alice"}):
+            self.assertEqual(json.loads(tool._knowledge_search(invalid))["error"]["code"], "CHAT_KNOWLEDGE_INPUT")
+        arguments = {"ids": ["bob:self"], "hops": 2, "limit": 16}
+        self.assertEqual(json.loads(tool._knowledge_search(arguments))["owner"], "Bob")
+        configure.return_value = ("http://demo:4331", "Alice", "credential-for-role")
+        self.assertEqual(json.loads(tool._knowledge_search(arguments))["error"]["code"], "CHAT_KNOWLEDGE_SCOPE")
+        with patch.dict(os.environ, {"DEMO_HERMES_ROLE": "Alice"}):
+            self.assertEqual(tool._pre_tool_call(tool_name="owner_knowledge_search")["action"], "block")
+        submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
+            "sessionId": SESSION, "runId": RUN, "name": "owner_knowledge_search", "arguments": arguments,
+        })
 
     @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
     @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))

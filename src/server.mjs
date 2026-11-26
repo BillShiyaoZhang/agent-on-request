@@ -107,7 +107,7 @@ export async function createDemoServer(options = {}) {
       const { createResearchChat } = await import('./research-chat.mjs');
       researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false,
         nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? {
-          collaborate: admitChatCollaboration, runSkillAction: ownerSkillAction, readPermissions: ownerAuthorizationList
+          collaborate: admitChatCollaboration, runSkillAction: ownerSkillAction, readPermissions: ownerAuthorizationList, searchKnowledge: ownerKnowledgeSearch
         } : {}) });
       await researchChat.init();
     }
@@ -141,6 +141,12 @@ export async function createDemoServer(options = {}) {
       grants: grants.map(({ intent, ...record }) => ({ ...record, intent: intentScope(intent) })),
       operations: operations.map(({ intent, receipt, ...record }) => ({ ...record, intent: intentScope(intent) })),
       policyCandidates: structuredClone(workspace.policyCandidates[role]) };
+  }
+
+  function ownerKnowledgeSearch({ workspaceId, role }, args) {
+    const workspace = collaboration.get(workspaceId);
+    requireThat(!workspace.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
+    return collaboration.ownerKnowledgeSearch(workspace, role, args);
   }
 
   async function admitChatCollaboration({ workspaceId, role, turn }, args, tool) {

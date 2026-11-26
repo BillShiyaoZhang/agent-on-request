@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "role": "Bob",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "name": "Bob",
   "field": "人机交互",
-  "description": "A researcher who links user needs, interaction designs, observations and findings to supported design decisions.",
+  "description": "An assistant for a human-computer interaction researcher, with source-backed work and everyday records.",
   "synthetic": true,
   "profile": {
     "ontology": "ontology.json",
@@ -14,11 +14,11 @@
   },
   "files": {
     "knowledge.json": {
-      "sha256": "59d45944e42e4d3b36003725e9a887e583ef77abf27bf6c0e29926acd4fc628f",
-      "description": "Private, source-backed personal research knowledge."
+      "sha256": "f5273a4dc64fdb3d356dbf43317e5c68f99fc6c60ff09cc8e4a7983b94af685d",
+      "description": "Private, source-backed research and everyday knowledge for Bob's synthetic owner."
     },
     "ontology.json": {
-      "sha256": "65fe40f1c06f9ea40e1de06b94aa6b9f10fc107dc1c3d0e3a552973ce19b71b1",
+      "sha256": "8167141e0f6eb7357c2337d6eddda7e9109d8c4e40b31e3cc8a96ba2bed696a7",
       "description": "Complete independently installed application ontology, including its local personal base."
     },
     "policies.json": {
@@ -45,6 +45,10 @@
       "sha256": "3f90eb1c6e34b028b85afcb600379194b349ca37c19a5387d9c0b429e0a57301",
       "description": "Read-only installed Bob skill: Coordinate academic calendars."
     },
+    "skills/coordinate-everyday-plans/SKILL.md": {
+      "sha256": "f257fb543abab155fa1dbc6996fbfce19d2d77890d1af213ce270b2c9e0a48cf",
+      "description": "Reviewed workspace seed file."
+    },
     "skills/cross-domain-brief/SKILL.md": {
       "sha256": "c8d61deef71ca6a8e58aede9b8d46eace99b35d7ee7bbcfe6b4ab4db19382258",
       "description": "Read-only installed Bob skill: Prepare cross-domain collaboration briefs."
@@ -53,9 +57,17 @@
       "sha256": "11a0e42548b0406e6c769477a9e9173ac12e9e49687a7446e37f6383333474ba",
       "description": "Read-only installed Bob skill: Organize user-study evidence."
     },
+    "skills/personal-records/SKILL.md": {
+      "sha256": "13dcf87bd361e00ed3d6474d84e9ade583ae7f8f185a7d36eac73cce4357fdf3",
+      "description": "Reviewed workspace seed file."
+    },
     "skills/reserve-resource/SKILL.md": {
       "sha256": "7112f136d546e0df54a72259010235b12351fbc19387c35077e7c4bea3e1de03",
       "description": "Read-only installed Bob skill: Coordinate rooms and resources."
+    },
+    "skills/review-due-commitments/SKILL.md": {
+      "sha256": "7b2d0d78ac36480acbe25575b5bc684d5e11e4ff1f41d1397ef58cd1eb1996c1",
+      "description": "Reviewed workspace seed file."
     },
     "skills/review-interaction/SKILL.md": {
       "sha256": "4c269686c24e25721073aec15d987db2004a2e5ce06b96a34eff839db737c900",
@@ -74,7 +86,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills.json": {
-      "sha256": "8ba505e1c17a9faf1575f598e19464bdd5495817ab4af4353e87ff0dc2559f8b",
+      "sha256": "55e79e42c2f08535f54bc88b886085c1c34446330ec88b614a1a7d71b9b2982e",
       "description": "Own executable skill contracts and local document paths."
     }
   },
@@ -90,5 +102,5 @@
   "scenario": {
     "sha256": "57e4eea07338180021eb15d87ff77b18914d1cc5bd84fdb42834f14357dc6f8d"
   },
-  "hash": "e1a8ee18012ae6387c0f1fd02e52c8d359423c3f8e41c0d25b50175ac342fc2d"
+  "hash": "623709af4bcbe55f6e5899c837eb954b6d4689b1b79b1abff90e7b98057d02f2"
 }

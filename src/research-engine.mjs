@@ -79,6 +79,104 @@ function deliveredResearchSources(w, role) {
   return { exchanges, proposalIds };
 }
 
+function isDeliveredMessage(w, message) {
+  return message.workspaceId === w.id && ROLE_NAMES.includes(message.from) && message.to === other(message.from) && message.payload !== undefined
+    && message.receipt?.status === 'received' && message.receipt.operationId === message.id
+    && message.receipt.receiver === message.to && message.receipt.payloadHash === hashPayload(message.payload);
+}
+
+function hasVerifiedMessageSignatures(w, { receipt, signature, ...envelope }) {
+  const { signature: receiptSignature, ...ack } = receipt;
+  const senderKey = w.keys?.[envelope.from]?.public;
+  const recipientKey = w.keys?.[envelope.to]?.public;
+  if (!senderKey || !recipientKey || typeof signature !== 'string' || typeof receiptSignature !== 'string'
+    || envelope.payloadHash !== ack.payloadHash) return false;
+  try {
+    return verify(null, Buffer.from(canonical(envelope)), senderKey, Buffer.from(signature, 'base64'))
+      && verify(null, Buffer.from(canonical(ack)), recipientKey, Buffer.from(receiptSignature, 'base64'));
+  } catch {
+    return false;
+  }
+}
+
+function selectKnowledgeGraph(profile, messages, args, limit = Infinity) {
+  const nodes = [...profile.knowledge.nodes, ...messages.map(message => ({
+    id: message.id, type: 'ReceivedInformation', label: message.resourceId,
+    properties: ['working-ontology', 'capabilities'].includes(message.resourceId)
+      ? { resourceId: message.resourceId, from: message.from, version: message.sourceVersion, sourceRef: message.id, inspect: 'peer_describe' }
+      : message.payload, source: message.receipt, version: message.sourceVersion
+  }))];
+  const query = String(args.query ?? '').toLowerCase();
+  const parents = args.type && Number.isFinite(limit)
+    ? new Map(profile.ontology.modules.flatMap(module => module.concepts.map(concept => [concept.id, concept.parent])))
+    : new Map();
+  const matchesType = type => {
+    if (!args.type) return true;
+    for (let depth = 0; type && depth <= parents.size; depth++, type = parents.get(type)) {
+      if (type === args.type || type.endsWith(`:${args.type}`)) return true;
+    }
+    return false;
+  };
+  const matches = nodes.filter(node => matchesType(node.type)
+    && (!args.ids || args.ids.includes(node.id)) && (!query || JSON.stringify(node).toLowerCase().includes(query)));
+  const matchedIds = matches.slice(0, limit).map(node => node.id);
+  const ids = new Set(matchedIds);
+  let truncated = matches.length > limit;
+  for (let depth = 0; depth < Math.min(2, Math.max(0, Number(args.hops ?? 1))); depth++) {
+    const frontier = new Set(ids);
+    for (const { source, target } of profile.knowledge.edges) {
+      if (!frontier.has(source) && !frontier.has(target)) continue;
+      for (const id of [source, target]) {
+        if (ids.has(id)) continue;
+        if (ids.size < limit) ids.add(id);
+        else truncated = true;
+      }
+    }
+  }
+  const edges = profile.knowledge.edges.filter(edge => ids.has(edge.source) && ids.has(edge.target));
+  const selected = Number.isFinite(limit)
+    ? [...ids].map(id => nodes.find(node => node.id === id)).filter(Boolean)
+    : nodes.filter(node => ids.has(node.id));
+  return { nodes: selected, edges, matchedIds, truncated };
+}
+
+function boundedOwnerEvidence(profile, graph) {
+  const result = { owner: profile.role, ontologyVersion: profile.ontology.version, nodes: [], edges: [], matchedIds: [], truncated: graph.truncated };
+  // Leave room below the Explorer response limit while keeping results valid JSON.
+  const budget = 23 * 1024 - Buffer.byteLength(JSON.stringify(result));
+  let remaining = budget;
+  const countBytes = value => Buffer.byteLength(JSON.stringify(value)) + 1;
+  for (const node of graph.nodes) {
+    const matched = graph.matchedIds.includes(node.id);
+    const idBytes = matched ? countBytes(node.id) : 0;
+    let preview = node;
+    if (countBytes(node) + idBytes > budget) {
+      const { id, type, label, source, version } = node;
+      preview = { id, type, label, source, version, propertiesOmitted: true };
+      result.truncated = true;
+    }
+    const bytes = countBytes(preview) + idBytes;
+    if (bytes > remaining) {
+      result.truncated = true;
+      continue;
+    }
+    result.nodes.push(preview);
+    if (matched) result.matchedIds.push(node.id);
+    remaining -= bytes;
+  }
+  const included = new Set(result.nodes.map(node => node.id));
+  for (const edge of graph.edges.filter(edge => included.has(edge.source) && included.has(edge.target))) {
+    const bytes = countBytes(edge);
+    if (result.edges.length === 48 || bytes > remaining) {
+      result.truncated = true;
+      continue;
+    }
+    result.edges.push(edge);
+    remaining -= bytes;
+  }
+  return clone(result);
+}
+
 /** Native agents use the same typed tools as the deterministic rehearsal driver.
  * The service owns identities, source projections, durable authorization and actual receipts.
  */
@@ -251,11 +349,10 @@ export class ResearchEngine {
   }
   async create({ audienceExperience = false } = {}) {
     const id = randomUUID(); const tokens = Object.fromEntries(ROLE_NAMES.map(role => [role, randomBytes(32).toString('base64url')]));
-    const profiles = {};
-    for (const role of ROLE_NAMES) {
-      const profile = researchProfile(role);
-      profiles[role] = this.knowledge?.createWorkspace ? await this.knowledge.createWorkspace(role, { workspaceId: id, profile }) : profile;
-    }
+    const seeds = ROLE_NAMES.map(role => [role, researchProfile(role)]);
+    const profiles = Object.fromEntries(await Promise.all(seeds.map(async ([role, profile]) => [role,
+      this.knowledge?.createWorkspace ? await this.knowledge.createWorkspace(role, { workspaceId: id, profile }) : profile
+    ])));
     if (profiles.Alice.nativeWorkspace && profiles.Bob.nativeWorkspace) requireThat(profiles.Alice.nativeWorkspace.namespace !== profiles.Bob.nativeWorkspace.namespace,
       'RESEARCH_KG_ISOLATION', 'Each role requires its own experience namespace.', 503);
     const keys = Object.fromEntries(ROLE_NAMES.map(role => {
@@ -597,10 +694,14 @@ export class ResearchEngine {
     this.finishInquiry(t, 'partial', { outcome: 'capability_inquiry_declined', from: role, receipts: [id] });
   }
   verifiedTaskMessages(w, t) {
-    return w.messages.filter(message => message.workspaceId === w.id && message.taskId === t.id
-      && ROLE_NAMES.includes(message.from) && message.to === other(message.from) && message.payload !== undefined
-      && message.receipt?.status === 'received' && message.receipt.operationId === message.id
-      && message.receipt.receiver === message.to && message.receipt.payloadHash === hashPayload(message.payload));
+    return w.messages.filter(message => message.taskId === t.id && isDeliveredMessage(w, message));
+  }
+  ownerKnowledgeSearch(w, role, args) {
+    const profile = w.profiles[role];
+    const tasks = new Set(w.tasks.map(task => task.id));
+    const received = w.messages.filter(message => message.to === role && tasks.has(message.taskId)
+      && isDeliveredMessage(w, message) && hasVerifiedMessageSignatures(w, message));
+    return boundedOwnerEvidence(profile, selectKnowledgeGraph(profile, received, args, args.limit ?? 16));
   }
   agendaEvidence(agenda, messages) {
     const verifiedSourceIds = agenda.sourceRefs.filter(id => messages.some(message => message.id === id && message.to === agenda.owner));
@@ -844,21 +945,9 @@ export class ResearchEngine {
         result: this.skillActions[role].run(action.skillId, action.actionId, evidence.input, t.type), receipts: evidence.receipts };
     }
     if (name === 'knowledge_search') {
-      let nodes = clone(profile.knowledge.nodes);
       const exactIds = Array.isArray(args.ids) ? new Set(args.ids) : null;
-      const received = w.messages.filter(m => m.to === role).map(m => ({ id: m.id, type: 'ReceivedInformation', label: m.resourceId,
-        properties: ['working-ontology', 'capabilities'].includes(m.resourceId)
-          ? { resourceId: m.resourceId, from: m.from, version: m.sourceVersion, sourceRef: m.id, inspect: 'peer_describe' }
-          : m.payload, source: m.receipt, version: m.sourceVersion }));
-      nodes.push(...received);
+      const { nodes, edges } = selectKnowledgeGraph(profile, w.messages.filter(message => message.to === role), args);
       const q = String(args.query ?? '').toLowerCase();
-      let selected = nodes.filter(n => (!args.type || n.type === args.type || n.type.endsWith(`:${args.type}`)) && (!args.ids || args.ids.includes(n.id)) && (!q || JSON.stringify(n).toLowerCase().includes(q)));
-      const ids = new Set(selected.map(n => n.id));
-      for (let i = 0; i < Math.min(2, Math.max(0, Number(args.hops ?? 1))); i++) {
-        const frontier = new Set(ids);
-        for (const edge of profile.knowledge.edges) if (frontier.has(edge.source) || frontier.has(edge.target)) { ids.add(edge.source); ids.add(edge.target); }
-      }
-      selected = nodes.filter(n => ids.has(n.id));
       const matches = value => (!exactIds || exactIds.has(value.id ?? value.recordId)) && (!q || JSON.stringify(value).toLowerCase().includes(q));
       const projections = new Map();
       for (const row of w.authorizationProjection.filter(row => row.role === role)) {
@@ -869,7 +958,7 @@ export class ResearchEngine {
       }
       const broad = !exactIds && !args.type;
       const collectScenarioData = broad && (!t.boundedGeneral || Boolean(q));
-      return { owner: role, ontologyVersion: profile.ontology.version, nodes: selected, edges: profile.knowledge.edges.filter(e => ids.has(e.source) && ids.has(e.target)),
+      return { owner: role, ontologyVersion: profile.ontology.version, nodes: clone(nodes), edges,
         materials: args.type ? [] : profile.materials.filter(matches),
         calendar: collectScenarioData && (!q || /calendar|availability|schedule|日程|忙闲/.test(q)) ? clone(profile.calendar) : [],
         reportAnnotations: collectScenarioData && (!q || /report|presentation|报告/.test(q)) ? clone(profile.reportAnnotations ?? []) : [],

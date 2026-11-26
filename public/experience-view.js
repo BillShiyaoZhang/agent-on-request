@@ -1,6 +1,5 @@
 import { describeActivity, describeAgentState } from './research-conversation.js';
 import { translateText } from './i18n.js';
-import { graphLayout, graphEdges } from './experience-graph.js';
 
 export const ROLES = ['Alice', 'Bob'];
 export const SCENARIOS = ['schedule', 'select_presentation', 'prepare_discussion'];
@@ -81,10 +80,26 @@ const defaultChinese = {
   'Review interaction alternatives': '审查交互备选方案',
   'Synthesize scoped research findings': '综合指定范围的研究发现',
   'Prepare cross-domain collaboration briefs': '编写跨领域协作简报',
+  'Look up personal records': '查阅个人记录',
+  'Coordinate everyday plans': '统筹日常安排',
+  'Review upcoming commitments': '梳理近期承诺',
+  'Find current personal records and trace changes to their sources.': '查找当前有效的个人记录，并追溯变更依据。',
+  'Plan around household, travel, and personal commitments using verified records.': '根据已核验的记录，统筹家庭、出行与个人安排。',
+  'Find deadlines, recurring commitments, and items that need the owner’s attention.': '查找期限、例行事项和需要主人跟进的安排。',
+  'Personal records and commitments': '个人记录与承诺',
+  'Household and relationships': '家庭与人际关系',
+  'Home and belongings': '居家与物品',
+  'Travel and mobility': '出行与旅行',
+  'Meals and shopping': '饮食与采购',
+  'Health, exercise and care': '健康、运动与照护',
+  'Bills and personal administration': '账单与个人行政',
+  'Learning and creative projects': '学习与创作',
+  'Leisure and community': '兴趣、休闲与社区',
   'Knowledge graphs and semantic technologies': '知识图谱与语义技术',
   'Human-computer interaction': '人机交互',
   'A researcher who connects semantic models, mappings and experimental evidence to research questions.': '将语义模型、映射和实验依据联系到研究问题。',
   'A researcher who links user needs, interaction designs, observations and findings to supported design decisions.': '将用户需求、交互设计、观察和研究发现联系到有依据的设计决定。',
+  'An assistant for a human-computer interaction researcher, with source-backed work and everyday records.': '人机交互研究者的助理，持有可追溯的工作与日常记录。',
   'Find a mutually offered interval using only scoped availability and actual peer receipts.': '依据限定范围内的空闲时间与实际回执，找出双方均可参加的时段。',
   'Look up calendar entries and find times that fit verified availability.': '查阅日历记录，根据已核验的空闲信息寻找合适的时间。',
   'Use research questions, topic meanings and individually identified presentations to plan learning.': '依据研究问题、主题含义与具体报告，规划会议学习。',
@@ -393,42 +408,83 @@ const fromPeer = node => Boolean(node?.received || node?.receipt || node?.receip
   || node?.origin === 'received' || node?.type?.endsWith?.('ReceivedMaterial')
   || node?.type?.endsWith?.('ReceivedMessage') || String(node?.source ?? '').startsWith('message:'));
 
+function graphScopeNote(agent, settings, { t }) {
+  const scope = agent.knowledge?.scope;
+  if (!scope) return '';
+  if (scope === 'owner') {
+    return `<p class="lens-copy">${t('主人视角 · 本场的私人记录与已核验的接收记录', 'Owner view · Private records and verified deliveries for this experience')}</p>`;
+  }
+  if (scope === 'demo-full') {
+    return `<p class="lens-copy">${t('观众视角 · 完整模拟图谱与已核验的接收记录', 'Audience view · Full synthetic graph and verified deliveries')}</p>`;
+  }
+  const view = settings.replay ? t('回放图谱', 'Recorded graph') : t('演示视角', 'Demo view');
+  const records = scope === 'demo-and-received'
+    ? t('公开演示样例和已核验的接收记录', 'Public demo samples and verified deliveries')
+    : t('已核验的接收记录', 'Verified deliveries');
+  const ownerLink = agent.role === 'Bob' && !settings.replay && settings.bobKnowledgeHref
+    ? ` <a class="text-link" href="${esc(settings.bobKnowledgeHref)}">${t('查看 Bob 的完整图谱', 'Open Bob’s full graph')}</a>` : '';
+  return `<p class="lens-copy">${view} · ${records}${ownerLink}</p>`;
+}
+
 function knowledgePanel(agent, settings, i18n) {
   const { t, content } = i18n;
+  const { role } = agent;
   const knowledge = agent.knowledge ?? {};
   const eventAt = timeValue(settings.event?.at);
   const nodes = arr(knowledge.nodes).filter(node => !eventAt || !node.at || timeValue(node.at) <= eventAt || node.id === settings.event?.graphNodeId);
-  const visible = new Set(nodes.map(node => node.id));
-  const edges = arr(knowledge.edges).filter(edge => visible.has(edge.source ?? edge.from) && visible.has(edge.target ?? edge.to));
-  const filter = (settings.graphFilter?.[agent.role] ?? '').toLocaleLowerCase();
-  const matched = filter ? nodes.filter(node => [node.label, suffix(node.type), node.id].some(value => compact(value).toLocaleLowerCase().includes(filter))) : nodes;
-  const selection = matched.find(node => node.id === settings.graphFocus?.[agent.role])
+  const visible = new Map(nodes.map(node => [node.id, node]));
+  const edges = arr(knowledge.edges).map(edge => ({
+    source: edge.source ?? edge.from, target: edge.target ?? edge.to, label: content(suffix(edge.relation ?? edge.type)),
+  })).filter(edge => visible.has(edge.source) && visible.has(edge.target));
+  const nodeLabel = node => content(fromPeer(node) && arr(node.fields).length === 1 ? i18n.term(node.fields[0]) : node.label ?? suffix(node.id));
+  const filterText = settings.graphFilter?.[role] ?? '';
+  const filter = filterText.trim().toLocaleLowerCase();
+  const matched = filter ? nodes.filter(node => [node.label, nodeLabel(node), suffix(node.type), content(suffix(node.type)), node.id]
+    .some(value => compact(value).toLocaleLowerCase().includes(filter))) : nodes;
+  const focus = visible.get(settings.graphFocus?.[role])
     ?? matched.find(node => settings.event?.graphNodeId === node.id)
-    ?? matched.findLast(fromPeer);
-  const graph = graphLayout({ nodes: matched, edges }, selection?.id);
-  const focus = selection ?? graph.nodes[0];
-  const nodeLabel = node => esc(content(fromPeer(node) && arr(node.fields).length === 1 ? i18n.term(node.fields[0]) : node.label ?? suffix(node.id)));
+    ?? (filter ? matched[0] : nodes.findLast(fromPeer) ?? visible.get(`${role.toLowerCase()}:self`) ?? nodes[0]);
+  const pickerNodes = focus && !matched.includes(focus) ? [focus, ...matched] : matched;
+  const graph = {
+    nodes: nodes.map(node => ({ id: node.id, label: nodeLabel(node), received: fromPeer(node), sample: Boolean(node.sample) })),
+    edges, focusId: focus?.id, ...(filter && { matchIds: matched.map(node => node.id) }),
+  };
   const nodeOrigins = node => node?.from ?? node?.source?.label ?? node?.source?.messageId ?? compact(node?.source);
-  const sampleNotes = knowledge.scope === 'demo-and-received' ? t('示例节点与已核验的接收记录', 'Sample nodes and verified receptions') : '';
+  const zoomButton = (command, label, caption) => `<button type="button" id="graph-${role}-${command}" data-graph-command="${command}" title="${label}" aria-label="${label}">${caption}</button>`;
   return `<div class="lens-content">${lensHeader(t('知识图谱', 'Knowledge graph'), `${nodes.length} ${t('条可见记录', 'visible records')} · ${edges.length} ${t('条关系', 'relationships')}`)}
-    ${sampleNotes ? `<p class="lens-copy">${sampleNotes}</p>` : ''}
-    ${nodes.length ? `<label class="sr-only" for="graph-filter-${agent.role}">${t('查找图谱节点', 'Find a graph record')}</label>
-      <input class="graph-search" type="search" id="graph-filter-${agent.role}" data-graph-filter="${agent.role}" value="${esc(settings.graphFilter?.[agent.role])}" placeholder="${t('查找图谱节点', 'Find a graph record')}">` : ''}
-    ${graph.nodes.length ? `<div class="graph-board" data-edges="${esc(JSON.stringify(graphEdges(graph)))}" aria-label="${t('可选择的知识节点与关系', 'Selectable knowledge records and relationships')}"><canvas aria-hidden="true"></canvas>
-      ${graph.nodes.map(node => `<button type="button" class="graph-node ${node.id === focus?.id ? 'selected' : ''}${fromPeer(node) ? ' received' : ''}" data-action="graph-node" data-graph-node data-role="${agent.role}" data-id="${esc(node.id)}"
-         aria-pressed="${node.id === focus?.id}" style="--x:${node.x}%;--y:${node.y}%"><i class="graph-dot" aria-hidden="true"></i><span>${nodeLabel(node)}</span></button>`).join('')}</div>
-      <div class="graph-inspection"><div><span class="graph-record-icon" aria-hidden="true">${fromPeer(focus) ? '↙' : '●'}</span><strong>${nodeLabel(focus)}</strong>
+    ${graphScopeNote(agent, settings, i18n)}
+    ${nodes.length ? `<div class="graph-toolbar">
+        <label class="sr-only" for="graph-filter-${role}">${t('查找图谱节点', 'Find a graph record')}</label>
+        <input class="graph-search" type="search" id="graph-filter-${role}" data-graph-filter="${role}" value="${esc(filterText)}" placeholder="${t('查找图谱节点', 'Find a graph record')}">
+        <label class="sr-only" for="graph-select-${role}">${t('选择图谱节点', 'Select a graph record')}</label>
+        <select class="graph-select" id="graph-select-${role}" data-graph-select="${role}">
+          <option value="" ${focus ? '' : 'selected'} disabled>${t('选择节点', 'Select a record')}</option>
+          ${pickerNodes.map(node => `<option value="${esc(node.id)}" ${node === focus ? 'selected' : ''}>${esc(nodeLabel(node))}</option>`).join('')}
+        </select>
+      </div>
+      <div class="graph-stage">
+        <div class="graph-viewer" id="graph-viewer-${role}" data-graph-viewer data-role="${role}" data-graph-key="${esc(JSON.stringify([role, knowledge.scope]))}" data-graph="${esc(JSON.stringify(graph))}"
+          tabindex="0" role="region" aria-label="${t('交互式知识图谱', 'Interactive knowledge graph')}" aria-describedby="graph-help-${role}"></div>
+        <div class="graph-controls">
+          ${zoomButton('zoom-out', t('缩小图谱', 'Zoom out'), '−')}
+          ${zoomButton('zoom-in', t('放大图谱', 'Zoom in'), '+')}
+          ${zoomButton('fit', t('适配全部节点', 'Fit all records'), t('适配', 'Fit'))}
+        </div>
+      </div>
+      <p class="graph-help" id="graph-help-${role}">${t('拖动节点或画布 · 滚轮或双指缩放', 'Drag nodes or the canvas · Scroll or pinch to zoom')}
+        <span class="sr-only">${t('使用方向键平移，按加号或减号缩放，按 Home 适配全部节点。', 'Use arrows to pan, plus or minus to zoom, and Home to fit all records.')}</span></p>
+      ${filter && !matched.length ? `<p class="empty-copy" role="status">${t('没有匹配的记录。', 'No matching records.')}</p>` : ''}`
+      : `<p class="empty-copy">${t('当前视图尚无可查看的知识记录。', 'No knowledge records are visible in this view yet.')}</p>`}
+    ${focus ? `<div class="graph-inspection"><div><span class="graph-record-icon" aria-hidden="true">${fromPeer(focus) ? '↙' : '●'}</span><strong>${esc(nodeLabel(focus))}</strong>
         <small>${fromPeer(focus) ? t('对方交付', 'Received from peer') : esc(content(suffix(focus.type)))}</small></div>
         ${nodeOrigins(focus) ? `<p>${t('来源', 'Source')} · ${esc(nodeOrigins(focus))}</p>` : ''}
         ${focus.sample ? `<p>${t('公开演示样例', 'Public demonstration sample')}</p>` : ''}
         ${arr(focus.fields).length ? `<div class="capability-tags">${focus.fields.map(field => `<span>${esc(i18n.term(field))}</span>`).join('')}</div>` : ''}
-        ${focus.properties && Object.keys(focus.properties).length ? accordion(`properties:${agent.role}:${focus.id}`, t('内容与来源', 'Content and provenance'),
+        ${focus.properties && Object.keys(focus.properties).length ? accordion(`properties:${role}:${focus.id}`, t('内容与来源', 'Content and provenance'),
           `<dl class="properties">${Object.entries(focus.properties).map(([key, value]) => `<dt>${esc(i18n.term(key))}</dt><dd>${showValue(value)}</dd>`).join('')}</dl>`) : ''}
-        ${edges.filter(edge => (edge.source ?? edge.from) === focus.id || (edge.target ?? edge.to) === focus.id).slice(0, 12).map(edge => {
-          const from = edge.source ?? edge.from, to = edge.target ?? edge.to;
-          return `<div class="relationship"><span>${nodeLabel(nodes.find(node => node.id === from) ?? { id: from })}</span><small>${esc(content(suffix(edge.relation ?? edge.type)))} →</small><span>${nodeLabel(nodes.find(node => node.id === to) ?? { id: to })}</span></div>`;
-        }).join('')}
-      </div>` : `<p class="empty-copy">${filter ? t('没有匹配的记录。', 'No matching records.') : t('当前视图尚无可查看的知识记录。', 'No knowledge records are visible in this view yet.')}</p>`}
+        ${edges.filter(edge => edge.source === focus.id || edge.target === focus.id).map(edge =>
+          `<div class="relationship"><span>${esc(nodeLabel(visible.get(edge.source)))}</span><small>${esc(edge.label)} →</small><span>${esc(nodeLabel(visible.get(edge.target)))}</span></div>`).join('')}
+      </div>` : ''}
   </div>`;
 }
 

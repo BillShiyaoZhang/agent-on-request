@@ -361,7 +361,7 @@ test('an authenticated capability decline ends the inquiry with a receipt and no
   assert.match(agentPanel(state.agents.Alice, state, {}, strings('en')), /Bob declined to share capabilities/);
 });
 
-test('an older visitor retains the same redacted peer examples when its archived core sources still match', () => {
+test('an older visitor can see the synthetic graph when its archived core sources still match', () => {
   const alice = researchProfile('Alice');
   const bob = researchProfile('Bob');
   const { hash, ...current } = researchWorkspaceManifest('Bob');
@@ -370,9 +370,9 @@ test('an older visitor retains the same redacted peer examples when its archived
   bob.seed.hash = priorManifest.hash;
   const ownerState = { owner: 'Alice', profile: alice, authorizations: {}, tasks: [], activity: [], messages: [] };
   const peer = researchAudienceState(ownerState, { profile: bob, seedManifest: priorManifest }).agents.Bob;
-  assert.equal(peer.knowledge.scope, 'demo-and-received');
-  assert.ok(peer.knowledge.nodes.some(node => node.sample));
-  assert.ok(peer.knowledge.nodes.every(node => !node.properties && !node.source));
+  assert.equal(peer.knowledge.scope, 'demo-full');
+  assert.equal(peer.knowledge.nodes.length, bob.knowledge.nodes.length);
+  assert.deepEqual(peer.knowledge.edges, bob.knowledge.edges);
   const alteredPrior = structuredClone(previous);
   alteredPrior.files[alteredPrior.profile.knowledge].sha256 = 'a'.repeat(64);
   const mismatchedManifest = { ...alteredPrior, hash: hashPayload(alteredPrior) };
@@ -380,4 +380,39 @@ test('an older visitor retains the same redacted peer examples when its archived
   const mismatched = researchAudienceState(ownerState, { profile: bob, seedManifest: mismatchedManifest }).agents.Bob;
   assert.equal(mismatched.knowledge.scope, 'received');
   assert.deepEqual(mismatched.knowledge.nodes, []);
+});
+
+test('the live Bob exhibit renders the complete synthetic graph and replay retains its recorded scope', () => {
+  const alice = researchProfile('Alice');
+  const bob = researchProfile('Bob');
+  const aliceState = { owner: 'Alice', profile: alice, authorizations: {}, tasks: [], activity: [], messages: [] };
+  const bobState = { ...aliceState, owner: 'Bob', profile: bob };
+  const observed = researchAudienceState(aliceState, { profile: bob });
+  const owned = researchAudienceState(bobState, { profile: alice });
+  const recorded = researchAudienceState(aliceState, { profile: bob }, { replay: true });
+
+  assert.equal(observed.agents.Bob.knowledge.scope, 'demo-full');
+  const trip = bob.knowledge.nodes.find(node => node.id === 'bob:trip-suzhou');
+  assert.deepEqual(observed.agents.Bob.knowledge.nodes.find(node => node.id === trip.id), { ...trip, sample: true });
+  assert.equal(owned.agents.Bob.knowledge.scope, 'owner');
+
+  const bobKnowledgeHref = '/demo/bob?workspace=exhibit-id&tab=knowledge';
+  const settings = { tabs: { Bob: 'knowledge' }, bobKnowledgeHref };
+  const demoHtml = agentPanel(observed.agents.Bob, observed, settings, strings('zh'));
+  assert.match(demoHtml, /观众视角 · 完整模拟图谱与已核验的接收记录/);
+  assert.doesNotMatch(demoHtml, /查看 Bob 的完整图谱/);
+  const ownerHtml = agentPanel(owned.agents.Bob, owned, settings, strings('en'));
+  assert.match(ownerHtml, /Owner view · Private records and verified deliveries for this experience/);
+  assert.doesNotMatch(ownerHtml, /Open Bob’s full graph/);
+  const searched = agentPanel(observed.agents.Bob, observed, { ...settings, graphFilter: { Bob: 'Suzhou' } }, strings('en'));
+  assert.match(searched, /Audience view · Full synthetic graph and verified deliveries/);
+  const graphData = JSON.parse(searched.match(/data-graph="([^"]*)"/)[1]
+    .replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'));
+  assert.equal(graphData.nodes.length, bob.knowledge.nodes.length);
+  assert.equal(graphData.edges.length, bob.knowledge.edges.length);
+  assert.ok(graphData.matchIds.includes('bob:trip-suzhou'));
+  const replayHtml = agentPanel(recorded.agents.Bob, recorded, { ...settings, replay: true }, strings('en'));
+  assert.match(replayHtml, /Recorded graph · Public demo samples and verified deliveries/);
+  assert.doesNotMatch(replayHtml, /Open Bob’s full graph/);
+  assert.doesNotMatch(replayHtml, /bob:trip-suzhou/);
 });
