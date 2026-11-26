@@ -2,14 +2,15 @@
 
 [演示说明](http://127.0.0.1:4327/) 展示两个独立 Hermes 如何理解、授权与交付信息。[演示页](http://127.0.0.1:4327/demo) 提供现场任务、原生自由对话和真实运行回放。操作员可从演示页进入同一会话的 Bob 主人视角并处理授权。三页右上角均可切换中文和 English。[Docker 使用说明](docs/hermes-docker-demo.md)
 
-Alice 的知识图谱研究与 Bob 的人机交互研究分别从 [Alice workspace](workspaces/alice/README.md) 和 [Bob workspace](workspaces/bob/README.md) 初始化。每方拥有各自的本体、研究知识、日程、资料、skills 和授权规则。三个场景支持日程协调、语义对齐选报告，以及主人参与的资料披露和场地预约。`npm run demo` 提供 Guided 排练，Docker 默认启用原生 Hermes。原来的日程页位于 `/calendar`，研究工作台位于 `/research.html`。[研究协作指南](docs/research-collaboration.md)
+Alice 的知识图谱研究与 Bob 的人机交互研究各有独立的身份、本体、研究知识、skills 和授权规则。三个场景使用各角色选装的演示资料，支持日程协调、语义对齐选报告，以及主人参与的资料披露和场地预约。`npm run demo` 提供 Guided 排练，Docker 默认启用原生 Hermes。原来的日程页位于 `/calendar`，研究工作台位于 `/research.html`。[角色 workspace](workspaces/README.md) · [研究协作指南](docs/research-collaboration.md)
 
 新版研究协作的初始内容与运行内容分别保存：
 
 ```text
 workspaces/alice/              # Alice 独立、只读、可展示的版本化种子
 workspaces/bob/                # Bob 独立、只读、可展示的版本化种子
-demo/environment/             # 公共会议与模拟场地，无个人兴趣标签
+demo/environment/             # 公共会议与模拟场地
+  workspaces/                 # 各角色可选的演示日程、兴趣、标注与资料
 demo/acceptance/              # 仅供测试的参考资料，不安装进 agent 镜像
 .data/<demo-mode>/collaboration/runs/<experience-id>/
   alice/                      # 本场种子副本、知识、收发件、草稿、授权账本

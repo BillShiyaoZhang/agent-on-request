@@ -1,5 +1,5 @@
 import { hashPayload } from './runtime-helpers.mjs';
-import { researchProfile } from './research-profiles.mjs';
+import { matchesResearchPresentationSeed, researchProfile } from './research-profiles.mjs';
 
 const roles = ['Alice', 'Bob'];
 const peerOf = role => role === 'Alice' ? 'Bob' : 'Alice';
@@ -7,22 +7,42 @@ const seedCache = new Map();
 const demoFactTypes = new Set(['OntologyArtifactVersion', 'MappingSet', 'ExperimentRun', 'MetricObservation', 'ResearchClaim',
   'UserStudy', 'StudySession', 'Observation', 'Finding', 'DesignImplication', 'DesignAlternative']);
 
-function presentationSeed(role, profile) {
+function presentationSeed(role, profile, priorManifest) {
   if (!profile?.synthetic) return null;
+  const matches = seed => seed?.synthetic && (seed.seed.hash === profile.seed?.hash
+    || matchesResearchPresentationSeed(role, profile.seed, priorManifest, seed.seed));
   const cached = seedCache.get(role);
-  if (cached?.seed.hash === profile.seed?.hash) return cached;
+  if (matches(cached)) return cached;
   const seed = researchProfile(role);
-  if (seed.synthetic && seed.seed.hash === profile.seed?.hash) {
+  if (matches(seed)) {
     seedCache.set(role, seed);
     return seed;
   }
   return null;
 }
 
-function verifiedMessages(messages) {
-  return messages.filter(message => message.payload !== undefined && message.receipt?.status === 'received'
+function verifiedDelivery(message) {
+  return message.payload !== undefined && message.receipt?.status === 'received'
     && message.receipt.operationId === message.id && message.receipt.receiver === message.to
-    && message.receipt.payloadHash === hashPayload(message.payload));
+    && message.receipt.payloadHash === hashPayload(message.payload);
+}
+
+function inquiryResult(task, delivered) {
+  const result = task.result;
+  if (!result) return null;
+  const id = result.receipts?.[0];
+  const declined = result.outcome === 'capability_inquiry_declined';
+  const reply = declined ? task.exchanges?.find(exchange => exchange.id === id && verifiedDelivery(exchange)) : delivered.get(id);
+  const requester = task.origin?.role;
+  if (!reply || task.origin?.kind !== 'agent' || !task.initialRequestId || !roles.includes(requester)
+    || reply.to !== requester || reply.from !== peerOf(requester) || reply.taskId !== task.id) return null;
+  const proof = { outcome: result.outcome, from: reply.from, receipts: [reply.id], receipt: reply.receipt };
+  if (declined && reply.kind === 'capability_inquiry_declined' && reply.payload.replyTo === task.initialRequestId) return proof;
+  if (result.outcome === 'capabilities_received' && reply.resourceId === 'capabilities' && reply.replyTo === task.initialRequestId
+    && Array.isArray(reply.payload.skills)) {
+    return { ...proof, skills: reply.payload.skills.map(({ id, label, description }) => ({ id, label, description })) };
+  }
+  return null;
 }
 
 function graph(profile, seed, messages, role, owned) {
@@ -79,20 +99,24 @@ function publicTask(task, replay) {
     ...(replay ? {} : { ontology, error, ownerGoal }) };
 }
 
-function timelineOf(activity, messages, agents) {
-  const delivered = new Map(messages.map(message => [message.id, message]));
+function timelineOf(activity, delivered, agents) {
+  const inquiryReplies = new Set(activity.filter(event => event.kind === 'result' && event.details?.receipt)
+    .flatMap(event => event.details.receipts ?? []));
   const seen = new Set();
   return activity.flatMap(event => {
     if (!['command', 'run', 'message', 'checkpoint', 'approval', 'result'].includes(event.kind)) return [];
     const { id, taskId, role, kind, name, at, sequence, status, messageId, requestId } = event;
+    if (kind === 'message' && inquiryReplies.has(messageId)) return [];
     const key = messageId ?? (kind === 'result' ? `${taskId}:${event.resultHash}` : id);
     if (seen.has(key)) return [];
     seen.add(key);
     const message = delivered.get(messageId);
     const request = agents[role]?.authorization.requests?.find(item => item.id === requestId);
     const fields = message?.fields ?? (name === 'owner_decision' && status === 'approved' ? request?.approvedIntent?.fields : undefined);
+    const inquiryReceipt = (kind === 'result' || name === 'capability_inquiry') && event.details?.receipt;
+    const counterpart = kind === 'result' && inquiryReceipt ? { from: event.details.from, to: role } : { from: event.from, to: event.to };
     return [{ id, taskId, role, kind, name, at, sequence, status, messageId, requestId,
-      from: event.from, to: event.to, details: event.details, ...(fields ? { fields } : {}),
+      ...counterpart, details: event.details, ...(fields ? { fields } : {}), ...(inquiryReceipt ? { receipt: inquiryReceipt } : {}),
       ...(message ? { receipt: message.receipt, graphNodeId: message.id, resourceId: message.resourceId } : {}) }];
   });
 }
@@ -101,17 +125,25 @@ function timelineOf(activity, messages, agents) {
  * to humans only and never feeds a Hermes prompt or grants action authority. */
 export function researchAudienceState(ownerState, peerState, { seedProfiles, endedAt = null, replay = false } = {}) {
   const { owner, workspaceId } = ownerState;
-  const taskIds = new Set(ownerState.tasks.filter(task => !replay || task.type !== 'research_work').map(task => task.id));
-  const messages = verifiedMessages(ownerState.messages).filter(message => taskIds.has(message.taskId));
-  const messageIds = new Set(messages.map(message => message.id));
-  const activity = ownerState.activity.filter(event => taskIds.has(event.taskId)
-    && !(event.kind === 'message' && event.name === 'peer_send' && !messageIds.has(event.messageId))).map(event => replay ? sharedEvent(event) : event);
-  const tasks = ownerState.tasks.filter(task => taskIds.has(task.id)).map(task => publicTask(task, replay));
+  const visibleTasks = ownerState.tasks.filter(task => !replay || task.type !== 'research_work');
+  const taskIds = new Set(visibleTasks.map(task => task.id));
+  const messages = ownerState.messages.filter(message => taskIds.has(message.taskId) && verifiedDelivery(message));
+  const delivered = new Map(messages.map(message => [message.id, message]));
+  const inquiries = new Map(visibleTasks.filter(task => task.type === 'capability_inquiry').map(task => [task.id, inquiryResult(task, delivered)]));
+  const activity = ownerState.activity.flatMap(event => {
+    if (!taskIds.has(event.taskId) || event.kind === 'message' && event.name === 'peer_send' && !delivered.has(event.messageId)) return [];
+    if (event.kind === 'result' && inquiries.has(event.taskId)) {
+      const result = inquiries.get(event.taskId);
+      return result ? [{ ...event, details: result }] : [];
+    }
+    return [replay ? sharedEvent(event) : event];
+  });
+  const tasks = visibleTasks.map(task => publicTask(inquiries.has(task.id) ? { ...task, result: inquiries.get(task.id) } : task, replay));
   const agents = Object.fromEntries(roles.map(role => {
     const owned = !replay && role === owner;
     const state = role === owner ? ownerState : peerState;
     const profile = state.profile;
-    const seed = seedProfiles?.[role] ?? presentationSeed(role, profile);
+    const seed = seedProfiles?.[role] ?? presentationSeed(role, profile, state.seedManifest ?? state.workspace?.manifest);
     const shared = messages.findLast(message => message.from === role && message.resourceId === 'working-ontology');
     const sharedSkills = messages.findLast(message => message.from === role && message.resourceId === 'capabilities');
     const skills = skillCatalog(owned || seed ? profile.skills : sharedSkills?.payload.skills);
@@ -126,6 +158,6 @@ export function researchAudienceState(ownerState, peerState, { seedProfiles, end
     .map(resource => [resource.id, resource.label ?? resource.title]));
   const controls = { owner, policyCandidates: ownerState.policyCandidates, authorizations: { ...ownerState.authorizations,
     requests: (ownerState.authorizations?.requests ?? []).map(request => ({ ...request, resourceLabel: resources.get(request.intent.resourceId) })) } };
-  return { workspaceId, owner, endedAt, conference: ownerState.conference, tasks, activity, messages, agents, timeline: timelineOf(activity, messages, agents),
+  return { workspaceId, owner, endedAt, conference: ownerState.conference, tasks, activity, messages, agents, timeline: timelineOf(activity, delivered, agents),
     ...(replay ? {} : { ownerState: controls }) };
 }

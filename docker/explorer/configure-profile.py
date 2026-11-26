@@ -17,7 +17,11 @@ KEY = Path("/run/demo-gateway-auth/key")
 ENTRYPOINT = "/opt/hermes/docker/entrypoint-dispatch.sh"
 EXPLORER_FILES = Path("/opt/demo-explorer")
 COLLABORATION = "agent-collaboration"
-PREVIOUS_WORKSPACE_EVIDENCE = "f28696a8da6e79c5f0b050104409fa33e2ce3b2ba3f9be586e9e2ca67b5a115b"
+PREVIOUS_SKILLS = {
+    "workspace-evidence": {"f28696a8da6e79c5f0b050104409fa33e2ce3b2ba3f9be586e9e2ca67b5a115b",
+                           "65710666ff42450c83aa7a09402270a2bb0e3d401a37b3f2abfa9680940df2c0"},
+    COLLABORATION: {"65b7bcc2b47c587fedcb2da7f811fb618d8157562e79c13707c524a3cfd27289"},
+}
 
 
 def private_file(path, owner):
@@ -44,14 +48,13 @@ def initialize_skills(role, owner):
         if not destination.exists():
             destination.write_bytes(source)
             private_file(destination, owner)
-    for name in ("workspace-evidence", COLLABORATION):
+    for name, previous_hashes in PREVIOUS_SKILLS.items():
         extra = folder / name / "SKILL.md"
         extra.parent.mkdir(exist_ok=True)
         if extra.is_symlink() or extra.parent.is_symlink():
             raise ValueError("Unexpected explorer skill path")
-        if not extra.exists() or (name == "workspace-evidence"
-                                  and hashlib.sha256(extra.read_bytes()).hexdigest() == PREVIOUS_WORKSPACE_EVIDENCE):
-            extra.write_bytes((EXPLORER_FILES / f"{name}.md").read_bytes())
+        if not extra.exists() or hashlib.sha256(extra.read_bytes()).hexdigest() in previous_hashes:
+            extra.write_bytes((EXPLORER_FILES / role.lower() / f"{name}.md").read_bytes())
             private_file(extra, owner)
 
 

@@ -24,8 +24,9 @@ tool = load("collaboration-tool")
 profile = load("configure-profile")
 SESSION = "demo-chat-32e269c2-2dd1-41ea-941d-3093047a8a23"
 RUN = "run_7499ff55826d45d389370139fe025880"
-REQUEST = {"recipient": "Bob", "workflow": "schedule", "objective": "Find one hour this week.",
+REQUEST = {"recipient": "Bob", "outcome": "shared_time", "objective": "Find one hour this week.",
            "durationMinutes": 60, "timeWindow": {"relativeWeek": "this_week"}}
+INQUIRY = {"recipient": "Bob", "topic": "capabilities"}
 
 
 class CollaborationToolTests(unittest.TestCase):
@@ -61,7 +62,7 @@ class CollaborationToolTests(unittest.TestCase):
             {**REQUEST, "sessionId": SESSION}, {**REQUEST, "runId": RUN}, {**REQUEST, "from": "Alice"},
             {**REQUEST, "recipient": "Alice"}, {**REQUEST, "authorization": "skip"},
             {**REQUEST, "durationMinutes": True}, {**REQUEST, "durationMinutes": 0},
-            {**REQUEST, "workflow": "general"}, {"recipient": "Bob", "workflow": "general"},
+            {**REQUEST, "outcome": "discussion_plan"}, {"recipient": "Bob", "outcome": "shared_presentation"},
             {**REQUEST, "timeWindow": {"startDate": "2026-02-30", "endDate": "2026-03-01"}},
             {**REQUEST, "timeWindow": {"startDate": "2026-04-30", "endDate": "2026-04-01"}},
             {**REQUEST, "timeWindow": {"relativeWeek": "this_week", "startDate": "2026-04-30"}},
@@ -71,6 +72,18 @@ class CollaborationToolTests(unittest.TestCase):
         self.assertEqual(json.loads(tool._request(REQUEST, task_id=SESSION))["error"]["code"], "CHAT_AGENT_SCOPE")
         self.assertEqual(json.loads(tool._request(REQUEST, session_id="external-session"))["error"]["code"], "CHAT_AGENT_SCOPE")
         submit.assert_not_called()
+
+    @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
+    @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
+    @patch.object(tool, "_submit", return_value={"taskId": "a", "topic": "capabilities"})
+    def test_capability_inquiry_does_not_forward_objectives_or_identity(self, submit, _turn_identity, _configuration):
+        for arg in ({**INQUIRY, "objective": "Start a mapping"}, {**INQUIRY, "from": "Bob"},
+                    {**INQUIRY, "topic": "availability"}, {**INQUIRY, "recipient": "Alice"}):
+            self.assertEqual(json.loads(tool._inquire(arg))["error"]["code"], "CHAT_COLLABORATION_INPUT")
+        self.assertEqual(json.loads(tool._inquire(INQUIRY)), {"taskId": "a", "topic": "capabilities"})
+        submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
+            "sessionId": SESSION, "runId": RUN, "name": "peer_inquiry", "arguments": INQUIRY,
+        })
 
     @patch.object(tool, "sleep")
     @patch.object(tool, "build_opener")
@@ -91,11 +104,17 @@ class CollaborationToolTests(unittest.TestCase):
     def test_registers_a_tool_with_only_model_owned_fields(self):
         context = Mock()
         tool.register(context)
-        registration = context.register_tool.call_args.kwargs
-        self.assertEqual(registration["toolset"], "agent-collaboration")
-        self.assertEqual(registration["schema"]["name"], "collaboration_request")
-        self.assertEqual(set(registration["schema"]["parameters"]["properties"]),
-                         {"recipient", "workflow", "objective", "durationMinutes", "timeWindow"})
+        collaboration, inquiry = (entry.kwargs for entry in context.register_tool.call_args_list)
+        for registration in (collaboration, inquiry):
+            self.assertEqual(registration["toolset"], "agent-collaboration")
+            self.assertEqual(registration["schema"]["name"], registration["name"])
+        self.assertEqual(set(collaboration["schema"]["parameters"]["properties"]),
+                         {"recipient", "outcome", "objective", "durationMinutes", "timeWindow"})
+        self.assertEqual(collaboration["schema"]["parameters"]["required"], ["recipient", "objective"])
+        self.assertEqual(inquiry["schema"]["name"], "peer_inquiry")
+        self.assertEqual(set(inquiry["schema"]["parameters"]["properties"]), {"recipient", "topic"})
+        self.assertEqual(tool._arguments(tool.TOOL_NAME, {"recipient": "Bob", "objective": "Compare experience with two approaches"}),
+                         {"recipient": "Bob", "objective": "Compare experience with two approaches"})
 
 
 class ExplorerProfileTests(unittest.TestCase):
@@ -118,7 +137,7 @@ class ExplorerProfileTests(unittest.TestCase):
         legacy = b"Previous bundled instructions for the workspace."
         bundled_files = Path(__file__).parent
         with tempfile.TemporaryDirectory() as directory, patch.object(profile, "EXPLORER_FILES", bundled_files), \
-                patch.object(profile, "PREVIOUS_WORKSPACE_EVIDENCE", hashlib.sha256(legacy).hexdigest()):
+                patch.dict(profile.PREVIOUS_SKILLS, {"workspace-evidence": {hashlib.sha256(legacy).hexdigest()}}):
             home = Path(directory) / "profile"
             seed = Path(directory) / "seed"
             seed.mkdir()
@@ -128,7 +147,10 @@ class ExplorerProfileTests(unittest.TestCase):
             evidence.write_bytes(legacy)
             with patch.object(profile, "HOME", home), patch.object(profile, "SEED", seed):
                 profile.initialize_skills("Alice", owner)
-                self.assertEqual(evidence.read_bytes(), (bundled_files / "workspace-evidence.md").read_bytes())
+                self.assertEqual(evidence.read_bytes(), (bundled_files / "alice" / "workspace-evidence.md").read_bytes())
+                collaboration = evidence.parent.parent / "agent-collaboration" / "SKILL.md"
+                self.assertEqual(collaboration.read_bytes(), (bundled_files / "alice" / "agent-collaboration.md").read_bytes())
+                self.assertNotEqual(collaboration.read_bytes(), (bundled_files / "bob" / "agent-collaboration.md").read_bytes())
                 evidence.write_bytes(b"Custom instructions")
                 profile.initialize_skills("Alice", owner)
                 self.assertEqual(evidence.read_bytes(), b"Custom instructions")

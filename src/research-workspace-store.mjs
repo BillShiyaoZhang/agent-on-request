@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import { renameAtomicFile } from './atomic-file.mjs';
 import { requireThat } from './errors.mjs';
+import { readResearchScenario } from './research-profiles.mjs';
 
 const roles = ['Alice', 'Bob'];
 const seedDirectory = role => fileURLToPath(new URL(`../workspaces/${role.toLowerCase()}/`, import.meta.url));
@@ -32,6 +33,10 @@ export async function initializeExperienceFiles(directory, workspace) {
       const file = path.join(seed, relative); await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
       await writeFile(file, bytes, { flag: 'wx', mode: 0o600 });
     }
+    const scenario = readResearchScenario(role, manifest);
+    requireThat(scenario?.hash === workspace.profiles[role].seed?.scenarioHash,
+      'RESEARCH_WORKSPACE_MANIFEST', 'The optional scenario changed during initialization. Review it and retry.', 503);
+    if (scenario) await writeFile(path.join(seed, 'scenario.json'), scenario.bytes, { flag: 'wx', mode: 0o600 });
     await jsonFile(path.join(seed, 'manifest.json'), manifest);
   }
 }

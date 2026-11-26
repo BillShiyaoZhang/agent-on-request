@@ -13,6 +13,7 @@ const labels = {
   schedule: ['约讨论', 'Find a time'],
   select_presentation: ['选报告', 'Choose a talk'],
   prepare_discussion: ['筹备讨论', 'Prepare a discussion'],
+  capability_inquiry: ['能力询问', 'Capability inquiry'],
   general: ['协作请求', 'Collaboration request'],
   research_work: ['研究任务', 'Research task'],
   chat: ['对话', 'Chat'],
@@ -223,6 +224,16 @@ function scheduleScope({ durationMinutes, timeWindow } = {}, { lang, t }) {
 
 const receivedCollaboration = entry => entry.kind === 'message' && entry.name === 'collaboration_request'
   && entry.status === 'received' && ROLES.includes(entry.from) && ROLES.includes(entry.to);
+const receivedInquiry = entry => entry.kind === 'message' && entry.name === 'capability_inquiry'
+  && entry.status === 'received' && ROLES.includes(entry.from) && ROLES.includes(entry.to);
+const inquiryReply = entry => entry.kind === 'result' && ROLES.includes(entry.details?.from)
+  && ['capabilities_received', 'capability_inquiry_declined'].includes(entry.details?.outcome);
+
+function capabilityList(result, { content }) {
+  const skills = arr(result?.skills);
+  return skills.length ? `<ul class="inquiry-skills">${skills.map(({ id, label, description }) =>
+    `<li><strong>${esc(content(label ?? id))}</strong>${description ? `<span>${esc(content(description))}</span>` : ''}</li>`).join('')}</ul>` : '';
+}
 
 function activityLabel(entry, state, i18n) {
   const { lang, content, t, term } = i18n;
@@ -282,7 +293,9 @@ function transcript(agent, state, chat, i18n) {
   const chatItems = arr(chat?.messages).map(message => ({ ...message, kind: 'chat' }));
   const chatCommands = new Set(chatItems.filter(message => message.role === 'user').map(message => message.text));
   const agentTasks = new Set(arr(state.tasks).filter(task => task.origin?.kind === 'agent').map(task => task.id));
+  const inquiryReplies = new Set(arr(agent.activity).filter(inquiryReply).flatMap(entry => arr(entry.details.receipts)));
   const activity = arr(agent.activity).filter(entry => ['command', 'response', 'message', 'approval', 'result', 'chat'].includes(entry.kind)
+    && !(entry.kind === 'message' && inquiryReplies.has(entry.messageId))
     && !(entry.kind === 'command' && agentTasks.has(entry.taskId) && chatCommands.has(entry.text)));
   const entries = [...activity, ...chatItems].sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
   if (!entries.length) return `<div class="chat-empty">${avatar(agent.role)}<p>${agent.role === 'Alice'
@@ -290,15 +303,19 @@ function transcript(agent, state, chat, i18n) {
     : t('Bob 的对话与协作进展会显示在这里。', 'Bob’s conversation and collaboration updates appear here.')}</p></div>`;
   return entries.map(entry => {
     const source = entry.kind === 'chat' ? entry.role === 'user' : entry.kind === 'command';
-    const peerRequest = receivedCollaboration(entry);
+    const peerRequest = receivedCollaboration(entry) || receivedInquiry(entry);
+    const reply = inquiryReply(entry);
+    const peerName = reply ? entry.details.from : entry.from;
     const body = eventBody(entry, state, i18n);
     const title = entry.kind === 'chat' || entry.kind === 'command' || entry.kind === 'response' ? '' : activityLabel(entry, state, i18n).title;
-    const author = source ? t('主人', 'Owner') : peerRequest ? t(`${entry.from} 助理`, `${entry.from}’s agent`)
+    const author = source ? t('主人', 'Owner') : peerRequest || reply ? t(`${peerName} 助理`, `${peerName}’s agent`)
       : entry.from?.includes?.(':') ? agent.role : entry.from ?? agent.role;
-    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${peerRequest ? ' peer-request' : ''}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}">
+    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${peerRequest || reply ? ' peer-request' : ''}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}">
       <div class="message-meta"><strong>${esc(author)}</strong>
       ${entry.at ? `<time datetime="${esc(entry.at)}">${esc(time(entry.at))}</time>` : ''}</div>
-      <div class="bubble">${title ? `<strong>${esc(title)}</strong>` : ''}${body ? `<p>${esc(body)}</p>` : ''}</div>
+      <div class="bubble">${title ? `<strong>${esc(title)}</strong>` : ''}${body ? `<p>${esc(body)}</p>` : ''}
+      ${reply ? capabilityList(entry.details, i18n) : ''}
+      ${reply && entry.details.receipt ? `<button type="button" class="text-link" data-action="receipt" data-id="${esc(entry.id)}">${t('查看回执', 'View receipt')}</button>` : ''}</div>
     </article>`;
   }).join('');
 }
@@ -445,6 +462,7 @@ function skillsPanel(agent, state, settings, i18n) {
 
 function reviewAction(intent, i18n) {
   const { t } = i18n;
+  if (intent?.resourceId === 'capabilities') return t('审阅能力回复', 'Review the capability reply');
   return intent?.action === 'reservation.submit' ? t('审阅场地预约', 'Review a room booking') : t('审阅分享请求', 'Review a sharing request');
 }
 
@@ -565,7 +583,7 @@ export function timeline(state, settings, i18n) {
   const activeTask = arr(state.tasks).findLast(task => ['running', 'needs_owner'].includes(task.status)) ?? arr(state.tasks).at(-1);
   const milestones = all.filter(event => event.taskId === activeTask?.id && ['message', 'approval', 'result'].includes(event.kind));
   const recent = (milestones.length ? milestones : all).slice(-8);
-  const initiated = milestones.find(receivedCollaboration);
+  const initiated = milestones.find(event => receivedCollaboration(event) || receivedInquiry(event));
   const visible = settings.showHistory ? all : initiated && !recent.includes(initiated) ? [initiated, ...recent.slice(-7)] : recent;
   const selected = settings.event;
   const eventLabel = selected ? timelineLabel(selected, state, i18n) : null;
@@ -574,7 +592,8 @@ export function timeline(state, settings, i18n) {
   const pendingBob = state.owner === 'Alice' && !settings.replay && statusOf(state.agents.Bob ?? { role: 'Bob' }, state, null, i18n).tone === 'approval';
   const origin = activeTask?.origin;
   const agentOrigin = origin?.kind === 'agent' && ROLES.includes(origin.role);
-  const scope = activeTask?.type === 'schedule' ? scheduleScope(activeTask, i18n) : '';
+  const scope = activeTask?.type === 'schedule' ? scheduleScope(activeTask, i18n)
+    : activeTask?.type === 'capability_inquiry' ? term(activeTask.type) : '';
   return `<section class="timeline" aria-label="${t('协作时间线', 'Collaboration timeline')}">
     <header><div><h2>${t('协作记录', 'Collaboration activity')}</h2>
       ${agentOrigin || scope ? `<p class="collaboration-scope">${[agentOrigin ? t(`由 ${origin.role} 助理发起`, `Started by ${origin.role}’s agent`) : '', scope].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>
@@ -586,14 +605,16 @@ export function timeline(state, settings, i18n) {
       const resolved = isPending && all.some(other => other.requestId && other.requestId === event.requestId && ['approved', 'denied'].includes(other.status));
       const tone = isPending && !resolved ? 'waiting' : event.status === 'denied' ? 'declined' : event.receipt || event.status === 'approved' ? 'verified' : 'recorded';
       const title = resolved ? t(`${event.role} 请求主人决定`, `${event.role} requested an owner decision`) : label.title;
-      const participants = receivedCollaboration(event) ? `${event.from} → ${event.to}` : event.role ?? event.from ?? '';
+      const participants = receivedCollaboration(event) || receivedInquiry(event) || inquiryReply(event)
+        ? `${event.from} → ${event.to}` : event.role ?? event.from ?? '';
       return `<li><button type="button" class="${tone}" data-action="event" data-id="${esc(event.id)}" ${selected?.id === event.id ? 'aria-current="true"' : ''}>
         <span class="timeline-dot" aria-hidden="true">${tone === 'waiting' ? '!' : tone === 'declined' ? '×' : tone === 'verified' ? '✓' : '·'}</span><span>
           <strong>${esc(title)}</strong><small>${esc(participants)}${event.at ? ' · ' + esc(time(event.at)) : ''}</small></span>
         </button></li>`;
     }).join('')}</ol>` : `<p class="empty-copy">${t('交换定义、主人决定和交付回执会依次出现在这里。', 'Exchanged definitions, owner decisions and delivery receipts appear here in order.')}</p>`}
-    ${selected ? `<article class="event-inspection"><div><h3>${esc(eventLabel.title)}</h3><button type="button" class="text-link" data-action="clear-event">${t('返回实时视图', 'Return to current view')}</button></div>
+    ${selected ? `<article class="event-inspection" tabindex="-1"><div><h3>${esc(eventLabel.title)}</h3><button type="button" class="text-link" data-action="clear-event">${t('返回实时视图', 'Return to current view')}</button></div>
       <p>${esc(eventBody(selected, state, i18n))}</p>
+      ${inquiryReply(selected) ? capabilityList(selected.details, i18n) : ''}
       ${receipt ? `<p class="receipt-line">✓ ${t('已核验回执', 'Verified receipt')} ${esc(receiptId)}</p>` : ''}
       ${arr(selected.details?.fields ?? selected.fields).length ? `<div class="capability-tags">${arr(selected.details?.fields ?? selected.fields).map(field => `<span>${esc(term(field))}</span>`).join('')}</div>` : ''}</article>` : ''}
   </section>`;

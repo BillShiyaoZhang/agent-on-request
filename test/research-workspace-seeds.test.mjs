@@ -5,10 +5,10 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { researchProfile, researchSeedHash, researchWorkspaceManifest, researchConference, validateResearchProfile } from '../src/research-profiles.mjs';
+import { matchesResearchPresentationSeed, researchProfile, researchSeedHash, researchWorkspaceManifest, researchConference, validateResearchProfile } from '../src/research-profiles.mjs';
 import { hashPayload } from '../src/runtime-helpers.mjs';
 
-async function isolatedRole(t, role) {
+async function isolatedRole(t, role, { withScenario = false } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'research-role-seed-'));
   t.after(async () => {
     assert.ok(path.resolve(root).startsWith(path.resolve(os.tmpdir()) + path.sep));
@@ -20,8 +20,13 @@ async function isolatedRole(t, role) {
     await copyFile(new URL(`../src/${file}`, import.meta.url), path.join(root, 'src', file));
   }
   await cp(new URL(`../workspaces/${role.toLowerCase()}/`, import.meta.url), path.join(root, 'workspaces', role.toLowerCase()), { recursive: true });
+  const scenario = path.join(root, 'demo', 'environment', 'workspaces', `${role.toLowerCase()}.json`);
+  if (withScenario) {
+    await mkdir(path.dirname(scenario), { recursive: true });
+    await copyFile(new URL(`../demo/environment/workspaces/${role.toLowerCase()}.json`, import.meta.url), scenario);
+  }
   const module = await import(pathToFileURL(path.join(root, 'src', 'research-profiles.mjs')).href);
-  return { root, module, directory: path.join(root, 'workspaces', role.toLowerCase()) };
+  return { root, module, directory: path.join(root, 'workspaces', role.toLowerCase()), scenario };
 }
 
 test('each researcher initializes from only its own complete workspace without peer seed, public program or acceptance answers', async t => {
@@ -32,6 +37,8 @@ test('each researcher initializes from only its own complete workspace without p
     assert.equal(profile.skills.length, 10);
     assert.ok(profile.ontology.modules.some(item => item.id.endsWith(':personal')));
     assert.equal(profile.seed.hash, researchSeedHash(role));
+    assert.equal(profile.seed.scenarioHash, undefined);
+    for (const field of ['calendar', 'materials', 'interests', 'reportAnnotations']) assert.deepEqual(profile[field], []);
     assert.throws(() => module.researchProfile(role === 'Alice' ? 'Bob' : 'Alice'), { code: 'RESEARCH_WORKSPACE' });
     assert.throws(() => module.researchMappings(), { code: 'RESEARCH_WORKSPACE' }, 'Acceptance answers were not eagerly required to initialize this role.');
   }
@@ -43,6 +50,7 @@ test('manifest fingerprints cover own installed skills and reproducible initial 
     const { hash, ...body } = manifest;
     assert.equal(hash, hashPayload(body));
     assert.equal(hash, profile.seed.manifestHash);
+    assert.deepEqual(profile.publishedSkillIds, profile.skills.map(skill => skill.id));
     for (const skill of profile.skills) {
       assert.ok(skill.path.startsWith(`workspaces/${role.toLowerCase()}/skills/`));
       const document = await readFile(new URL(`../${skill.path}`, import.meta.url), 'utf8');
@@ -74,13 +82,74 @@ test('mutating one returned profile cannot contaminate the next audience or the 
 
 test('seed loading fails on unreviewed data edits or a manifest path outside its own workspace', async t => {
   const { module, directory } = await isolatedRole(t, 'Alice');
-  const calendar = path.join(directory, 'calendar.json');
-  await writeFile(calendar, `${await readFile(calendar, 'utf8')}\n`);
+  const ontology = path.join(directory, 'ontology.json');
+  await writeFile(ontology, `${await readFile(ontology, 'utf8')}\n`);
   assert.throws(() => module.researchProfile('Alice'), { code: 'RESEARCH_WORKSPACE_MANIFEST' });
   const manifestFile = path.join(directory, 'manifest.json');
   const { hash: previous, ...manifest } = JSON.parse(await readFile(manifestFile, 'utf8'));
-  manifest.files['calendar.json'].sha256 = createHash('sha256').update(await readFile(calendar)).digest('hex');
+  manifest.files['ontology.json'].sha256 = createHash('sha256').update(await readFile(ontology)).digest('hex');
   manifest.files['../bob/ontology.json'] = { sha256: '0'.repeat(64), description: 'Forbidden peer source' };
   await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
   assert.throws(() => module.researchProfile('Alice'), error => error.code === 'RESEARCH_WORKSPACE_MANIFEST' && /inside its own directory/.test(error.message));
+});
+
+test('only the reviewed optional bundle for the correct role can extend the workspace', async t => {
+  const { module, directory, scenario } = await isolatedRole(t, 'Alice', { withScenario: true });
+  const profile = module.researchProfile('Alice');
+  const bytes = await readFile(scenario);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), profile.seed.scenarioHash);
+  assert.deepEqual(profile.materials, researchProfile('Alice').materials);
+  await writeFile(scenario, `${bytes}\n`);
+  assert.throws(() => module.researchProfile('Alice'), error => error.code === 'RESEARCH_WORKSPACE_MANIFEST' && /scenario bundle differs/.test(error.message));
+
+  const manifestFile = path.join(directory, 'manifest.json');
+  const { hash: previous, ...manifest } = JSON.parse(await readFile(manifestFile, 'utf8'));
+  const peer = await readFile(new URL('../demo/environment/workspaces/bob.json', import.meta.url));
+  await writeFile(scenario, peer);
+  manifest.scenario.sha256 = createHash('sha256').update(peer).digest('hex');
+  await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
+  assert.throws(() => module.researchProfile('Alice'), error => error.code === 'RESEARCH_WORKSPACE_MANIFEST' && /own role/.test(error.message));
+});
+
+test('legacy inline scenario seeds retain their data and publication defaults', async t => {
+  const { module, directory } = await isolatedRole(t, 'Bob');
+  const manifestFile = path.join(directory, 'manifest.json');
+  const { hash: previous, ...manifest } = JSON.parse(await readFile(manifestFile, 'utf8'));
+  delete manifest.scenario;
+  delete manifest.publishedSkillIds;
+  const calendar = JSON.stringify(researchProfile('Bob').calendar);
+  manifest.profile.calendar = 'calendar.json';
+  manifest.files['calendar.json'] = { sha256: createHash('sha256').update(calendar).digest('hex') };
+  await writeFile(path.join(directory, 'calendar.json'), calendar);
+  await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
+  assert.deepEqual(module.researchProfile('Bob').calendar, JSON.parse(calendar));
+  assert.equal(module.researchProfile('Bob').publishedSkillIds, undefined);
+});
+
+test('each role can publish a subset of its configured skills independently of installed skill bodies', async t => {
+  const { module, directory } = await isolatedRole(t, 'Alice');
+  const manifestFile = path.join(directory, 'manifest.json');
+  const { hash: previous, ...manifest } = JSON.parse(await readFile(manifestFile, 'utf8'));
+  manifest.publishedSkillIds = ['semantic-review'];
+  await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
+  assert.deepEqual(module.researchProfile('Alice').publishedSkillIds, ['semantic-review']);
+  assert.equal(module.researchProfile('Alice').skills.length, 10);
+  manifest.publishedSkillIds = ['organize-user-study'];
+  await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
+  assert.throws(() => module.researchProfile('Alice'), error => error.code === 'RESEARCH_WORKSPACE_MANIFEST' && /Published skill IDs/.test(error.message));
+});
+
+test('active synthetic viewers preserve the reviewed presentation when only scenario sources change', () => {
+  const role = 'Alice';
+  const current = researchProfile(role).seed;
+  const { hash: _, ...prior } = researchWorkspaceManifest(role);
+  delete prior.scenario;
+  prior.version = 'older';
+  const hash = hashPayload(prior);
+  assert(matchesResearchPresentationSeed(role, { hash }, { ...prior, hash }, current));
+  assert(!matchesResearchPresentationSeed(role, { hash: 'f'.repeat(64) }, { ...prior, hash }, current));
+  assert(!matchesResearchPresentationSeed('Bob', { hash }, { ...prior, hash }, current));
+  prior.files[prior.profile.knowledge].sha256 = 'f'.repeat(64);
+  const changed = hashPayload(prior);
+  assert(!matchesResearchPresentationSeed(role, { hash: changed }, { ...prior, hash: changed }, current));
 });

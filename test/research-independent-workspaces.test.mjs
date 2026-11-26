@@ -215,6 +215,10 @@ test('readable role runtime folders preserve own seed, ledger and actual inbox w
     assert.equal(manifest.experienceId, w.id);
     assert.equal(manifest.seed.hash, researchSeedHash(role));
     assert.equal(original.role, role);
+    const scenario = JSON.parse(await readFile(path.join(base, 'seed', 'scenario.json'), 'utf8'));
+    assert.equal(scenario.role, role);
+    assert.deepEqual(scenario.calendar, researchProfile(role).calendar);
+    assert.equal(manifest.seed.scenarioHash, original.scenario.sha256);
     const inbox = JSON.parse(await readFile(path.join(base, 'inbox.json'), 'utf8'));
     assert.ok(inbox.every(message => message.to === role));
     assert.deepEqual(inbox, w.messages.filter(message => message.to === role));

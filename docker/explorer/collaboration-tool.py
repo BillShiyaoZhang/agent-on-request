@@ -11,9 +11,10 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 
 TOOL_NAME = "collaboration_request"
+INQUIRY_NAME = "peer_inquiry"
 TOOLSET = "agent-collaboration"
 CALLBACK_PATH = "/api/research/chat-agent-tools"
-WORKFLOWS = ("schedule", "select_presentation", "prepare_discussion", "general")
+OUTCOMES = ("shared_time", "shared_presentation", "discussion_plan", "discussion_booking")
 WEEKS = ("this_week", "next_week")
 ROLES = ("Alice", "Bob")
 MAX_BYTES = 8192
@@ -22,10 +23,14 @@ SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,160}")
 RUN_ID = re.compile(r"run_[a-f0-9]{32}")
 DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 DESCRIPTION = (
-    "Start collaboration with the paired assistant when the owner wants their participation. "
-    "Use the agent-collaboration skill, choose the kind of work, and provide a short objective. "
-    "For scheduling, send the requested duration in minutes and optional dates or relative week. "
-    "The objective is private planning context. An accepted request starts coordination and does not disclose data, approve actions, or confirm a booking."
+    "Delegate actual joint work with the paired assistant, using the owner's precise objective. "
+    "Use peer_inquiry for questions about what the paired assistant can help with. "
+    "Optionally specify the desired verified outcome, with the requested duration and dates for shared_time. "
+    "The objective remains private planning context. Sharing and side effects use the owning agent's authorization."
+)
+INQUIRY_DESCRIPTION = (
+    "Ask what the paired assistant can do, offer, or help with. Send a capabilities-only inquiry and finish when the peer replies. "
+    "The verified answer appears in the owner's conversation."
 )
 
 
@@ -35,8 +40,8 @@ def _object(properties, required):
 
 PARAMETERS = _object({
     "recipient": {"type": "string", "enum": list(ROLES), "description": "The assistant the owner wants to work with."},
-    "workflow": {"type": "string", "enum": list(WORKFLOWS), "description": "Use general for other collaboration goals."},
     "objective": {"type": "string", "minLength": 1, "maxLength": MAX_OBJECTIVE},
+    "outcome": {"type": "string", "enum": list(OUTCOMES), "description": "Set only for a specifically requested, verifiable result. Use discussion_booking only if the owner asks for a venue booking. Omit for other goals."},
     "durationMinutes": {"type": "integer", "minimum": 1, "maximum": 1440, "description": "Scheduling only. One hour is 60 minutes."},
     "timeWindow": {
         "description": "Scheduling only. Use an inclusive date range in the demo's Asia/Shanghai timezone, or a relative week.",
@@ -46,7 +51,12 @@ PARAMETERS = _object({
                     ["startDate", "endDate"]),
         ],
     },
-}, ["recipient", "workflow"])
+}, ["recipient", "objective"])
+
+INQUIRY_PARAMETERS = _object({
+    "recipient": {"type": "string", "enum": list(ROLES)},
+    "topic": {"type": "string", "enum": ["capabilities"]},
+}, ["recipient", "topic"])
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -60,18 +70,23 @@ def _valid_date(value):
     return date.fromisoformat(value)
 
 
-def _arguments(args):
-    if not isinstance(args, dict) or not args.keys() <= PARAMETERS["properties"].keys():
+def _arguments(name, args):
+    schema = INQUIRY_PARAMETERS if name == INQUIRY_NAME else PARAMETERS
+    if not isinstance(args, dict) or not args.keys() <= schema["properties"].keys():
         raise ValueError("Unknown collaboration fields")
-    if args.get("recipient") not in ROLES or args.get("workflow") not in WORKFLOWS:
-        raise ValueError("Invalid recipient or workflow")
-    if args["workflow"] == "general" and "objective" not in args:
-        raise ValueError("Open-ended collaboration requires an objective")
-    if "objective" in args and (not isinstance(args["objective"], str)
-                                or not 0 < len(args["objective"].strip()) <= MAX_OBJECTIVE):
+    if args.get("recipient") not in ROLES:
+        raise ValueError("Invalid recipient")
+    if name == INQUIRY_NAME:
+        if args.get("topic") != "capabilities":
+            raise ValueError("Invalid inquiry topic")
+        return args
+    objective = args.get("objective")
+    if not isinstance(objective, str) or not 0 < len(objective.strip()) <= MAX_OBJECTIVE:
         raise ValueError("Invalid collaboration objective")
-    if args["workflow"] != "schedule" and ("durationMinutes" in args or "timeWindow" in args):
-        raise ValueError("Schedule parameters require a scheduling workflow")
+    if "outcome" in args and args["outcome"] not in OUTCOMES:
+        raise ValueError("Invalid outcome")
+    if args.get("outcome") != "shared_time" and ("durationMinutes" in args or "timeWindow" in args):
+        raise ValueError("Schedule constraints require a shared-time outcome")
     if "durationMinutes" in args and (type(args["durationMinutes"]) is not int or not 1 <= args["durationMinutes"] <= 1440):
         raise ValueError("Invalid duration")
     if "timeWindow" in args:
@@ -161,9 +176,9 @@ def _submit(origin, key, payload):
                 return _error("CHAT_COLLABORATION_REJECTED", "The collaboration service rejected the request.")
 
 
-def _request(args, **_context):
+def _call(name, args):
     try:
-        arguments = _arguments(args)
+        arguments = _arguments(name, args)
         origin, role, key = _configuration()
         if arguments["recipient"] == role:
             raise ValueError("The sender and recipient must differ")
@@ -173,16 +188,27 @@ def _request(args, **_context):
         if (not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id)
                 or not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id)):
             return json.dumps(_error("CHAT_AGENT_SCOPE", "This tool requires an active demo owner turn."))
-        payload = {"sessionId": session_id, "runId": run_id, "name": TOOL_NAME, "arguments": arguments}
+        payload = {"sessionId": session_id, "runId": run_id, "name": name, "arguments": arguments}
         return json.dumps(_submit(origin, key, payload), ensure_ascii=False)
     except (URLError, OSError, TimeoutError):
         result = _error("CHAT_COLLABORATION_UNAVAILABLE", "The collaboration service is temporarily unavailable.")
     except (ValueError, TypeError):
-        result = _error("CHAT_COLLABORATION_INPUT", "Choose a peer, workflow, and valid collaboration parameters.")
+        result = _error("CHAT_COLLABORATION_INPUT", "Choose a peer and valid parameters for the request.")
     return json.dumps(result)
+
+
+def _request(args, **_context):
+    return _call(TOOL_NAME, args)
+
+
+def _inquire(args, **_context):
+    return _call(INQUIRY_NAME, args)
 
 
 def register(ctx):
     ctx.register_tool(name=TOOL_NAME, toolset=TOOLSET, schema={
         "name": TOOL_NAME, "description": DESCRIPTION, "parameters": PARAMETERS,
     }, handler=_request, description=DESCRIPTION)
+    ctx.register_tool(name=INQUIRY_NAME, toolset=TOOLSET, schema={
+        "name": INQUIRY_NAME, "description": INQUIRY_DESCRIPTION, "parameters": INQUIRY_PARAMETERS,
+    }, handler=_inquire, description=INQUIRY_DESCRIPTION)

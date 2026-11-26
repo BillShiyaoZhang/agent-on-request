@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, realpathSync } from 'node:fs';
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPayload } from './runtime-helpers.mjs';
@@ -10,7 +10,13 @@ export const RESEARCH_TASK_TYPES = Object.freeze(['schedule', 'select_presentati
 const clone = value => structuredClone(value);
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
-const profileKeys = ['ontology', 'knowledge', 'calendar', 'materials', 'interests', 'reportAnnotations', 'skills', 'policyTemplates'];
+const sha256Pattern = /^[a-f0-9]{64}$/;
+const profileKeys = ['ontology', 'knowledge', 'skills', 'policyTemplates'];
+const scenarioKeys = ['calendar', 'materials', 'interests', 'reportAnnotations'];
+
+function manifestError(role, message) {
+  throw new AppError('RESEARCH_WORKSPACE_MANIFEST', `${role}'s ${message}`, 503);
+}
 
 function requireRole(role) {
   if (!RESEARCH_ROLES.includes(role)) throw new AppError('RESEARCH_ROLE', 'Choose Alice or Bob.', 422);
@@ -21,8 +27,51 @@ function readJson(filename, description) {
   catch { throw new AppError('RESEARCH_WORKSPACE', `Cannot load ${description}.`, 503); }
 }
 
-/** Read exactly one role's complete, versioned seed. Neither peer seed files nor
- * acceptance answers are required to initialize this researcher. */
+/** The optional scene data comes from the fixed path for this role, approved by its own manifest. */
+export function readResearchScenario(role, manifest) {
+  const key = requireRole(role), descriptor = manifest.scenario;
+  if (descriptor === undefined) return null;
+  if (manifest.role !== role || typeof descriptor?.sha256 !== 'string' || !sha256Pattern.test(descriptor.sha256)
+    || Object.keys(descriptor).some(key => key !== 'sha256'))
+    manifestError(role, 'scenario bundle is not identified by its own reviewed manifest.');
+  const directory = path.join(repository, 'demo', 'environment', 'workspaces');
+  const filename = path.join(directory, `${key}.json`);
+  let bytes;
+  try {
+    if (realpathSync(directory) !== path.join(realpathSync(repository), 'demo', 'environment', 'workspaces'))
+      manifestError(role, 'scenario bundle must stay inside the demo environment.');
+    if (!lstatSync(filename).isFile()) manifestError(role, 'scenario bundle must be a regular role file.');
+    bytes = readFileSync(filename);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    if (error.code === 'RESEARCH_WORKSPACE_MANIFEST') throw error;
+    manifestError(role, 'scenario bundle cannot be read.');
+  }
+  if (sha256(bytes) !== descriptor.sha256) manifestError(role, 'scenario bundle differs from its reviewed manifest.');
+  let data;
+  try { data = JSON.parse(bytes.toString('utf8')); } catch { manifestError(role, 'scenario bundle is not valid JSON.'); }
+  if (data?.role !== role || Object.keys(data).some(key => key !== 'role' && !scenarioKeys.includes(key))
+    || scenarioKeys.some(key => Object.hasOwn(data, key) && !Array.isArray(data[key])))
+    manifestError(role, 'scenario bundle must contain only its own role and optional scenario arrays.');
+  if (['calendar', 'materials', 'reportAnnotations'].some(key => data[key]?.some(item => !item || typeof item !== 'object' || Array.isArray(item))))
+    manifestError(role, 'scenario records must be objects.');
+  return { bytes, data, hash: descriptor.sha256 };
+}
+
+function presentationFingerprint(manifest) {
+  const reviewed = ['ontology', 'knowledge', 'skills'].map(key => manifest.files?.[manifest.profile?.[key]]?.sha256);
+  return reviewed.every(hash => typeof hash === 'string' && sha256Pattern.test(hash)) ? hashPayload(reviewed) : null;
+}
+
+/** An older synthetic display can reuse the reviewed redacted shapes only when its core sources are unchanged. */
+export function matchesResearchPresentationSeed(role, profileSeed, priorManifest, currentSeed) {
+  if (priorManifest?.role !== role || priorManifest.synthetic !== true || !currentSeed?.presentationHash) return false;
+  const { hash, ...body } = priorManifest;
+  return typeof hash === 'string' && hash === profileSeed?.hash && hash === hashPayload(body)
+    && presentationFingerprint(priorManifest) === currentSeed.presentationHash;
+}
+
+/** A role can initialize from its own core seed and use demo resources when installed. */
 function readWorkspace(role) {
   const key = requireRole(role), directory = path.join(repository, 'workspaces', key);
   const manifest = readJson(path.join(directory, 'manifest.json'), `${role}'s workspace manifest`);
@@ -44,18 +93,28 @@ function readWorkspace(role) {
     contents.set(relative, bytes.toString('utf8'));
   }
   const profile = { role, name: manifest.name, field: manifest.field, description: manifest.description, synthetic: manifest.synthetic === true };
-  for (const name of profileKeys) {
+  const scenario = readResearchScenario(role, manifest);
+  if (manifest.scenario !== undefined && scenarioKeys.some(key => Object.hasOwn(manifest.profile, key)))
+    fail(`${role}'s manifest must use one source for the scenario data.`);
+  for (const name of [...profileKeys, ...scenarioKeys]) {
     const relative = manifest.profile[name];
+    if (scenarioKeys.includes(name) && relative === undefined) {
+      profile[name] = scenario?.data[name] ?? [];
+      continue;
+    }
     if (typeof relative !== 'string' || !contents.has(relative)) fail(`${role}'s manifest does not include its ${name} source.`);
     try { profile[name] = JSON.parse(contents.get(relative)); } catch { fail(`${role}'s ${name} source is not valid JSON.`); }
   }
+  if (scenarioKeys.some(key => !Array.isArray(profile[key]))) fail(`${role}'s scenario data must be arrays.`);
   if (profile.ontology?.owner !== role) fail(`${role}'s ontology belongs to a different workspace.`);
   for (const skill of profile.skills ?? []) {
     const prefix = `workspaces/${key}/`;
     if (typeof skill.path !== 'string' || !skill.path.startsWith(prefix) || !contents.has(skill.path.slice(prefix.length)))
       fail(`${role}'s skill source must be a reviewed file in this workspace.`);
   }
-  profile.seed = { version: manifest.version, hash, manifestHash: hash, directory: `workspaces/${key}` };
+  if (Object.hasOwn(manifest, 'publishedSkillIds')) profile.publishedSkillIds = manifest.publishedSkillIds;
+  profile.seed = { version: manifest.version, hash, manifestHash: hash, directory: `workspaces/${key}`,
+    presentationHash: presentationFingerprint(manifest), ...(scenario ? { scenarioHash: scenario.hash } : {}) };
   const validation = validateResearchProfile(profile);
   if (!validation.valid) fail(`${role}'s workspace has invalid ontology, evidence or skill references: ${validation.errors[0].message}`);
   return { manifest, profile };
@@ -200,6 +259,11 @@ export function validateResearchProfile(profile) {
     for (const id of skill.modules ?? []) if (!moduleIndex.has(id)) error(skill.id, 'Skill dependency module is missing.');
     for (const id of [...(skill.inputTypes ?? []), ...(skill.outputTypes ?? [])]) if (!concepts.has(id)) error(skill.id, 'Skill I/O type must exist in the ontology.');
     if (!skill.tools?.length) error(skill.id, 'A usable skill declares required tools.');
+  }
+  if (Object.hasOwn(profile, 'publishedSkillIds')) {
+    const selected = profile.publishedSkillIds, owned = new Set((profile.skills ?? []).map(skill => skill.id));
+    if (!Array.isArray(selected) || new Set(selected).size !== selected.length || selected.some(id => typeof id !== 'string' || !owned.has(id)))
+      error('$.publishedSkillIds', 'Published skill IDs must be distinct skills from this role.');
   }
   for (const interest of profile.interests ?? []) if (!nodes.has(interest)) error(interest, 'Research interests must reference knowledge nodes.');
   const reportIds = new Set();

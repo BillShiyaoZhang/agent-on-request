@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Alice",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "name": "Alice",
   "field": "知识图谱与语义技术",
   "description": "A researcher who connects semantic models, mappings and experimental evidence to research questions.",
@@ -9,29 +9,13 @@
   "profile": {
     "ontology": "ontology.json",
     "knowledge": "knowledge.json",
-    "calendar": "calendar.json",
-    "materials": "materials.json",
-    "interests": "interests.json",
-    "reportAnnotations": "report-annotations.json",
     "skills": "skills.json",
     "policyTemplates": "policies.json"
   },
   "files": {
-    "calendar.json": {
-      "sha256": "3bb20e039454eb599b8fb0e43e94a6cb5dcceb76191730a4c6b96344b6394b5a",
-      "description": "Own complete starting calendar."
-    },
-    "interests.json": {
-      "sha256": "e174f154e007c9eec50129c43d70bf9909f7cf2bb6655461fe12d3135c0a32d7",
-      "description": "Own research-interest references."
-    },
     "knowledge.json": {
       "sha256": "bad9108027428af146a6d281abaff00fadfcaecab584ed8569aa40ff84ff2e72",
       "description": "Private, source-backed personal research knowledge."
-    },
-    "materials.json": {
-      "sha256": "c8bd680f7fb3d30ffef95e5a3fa7e772ddc8cd310074bf5758ce7bb2f35e8c68",
-      "description": "Own versioned materials and initializer-certified public introductions."
     },
     "ontology.json": {
       "sha256": "dd6156140c03eb55f5b6632c25d9ac7a4f55d4fb02636f99dd25d71fde97aff4",
@@ -40,14 +24,6 @@
     "policies.json": {
       "sha256": "71b36adc78a223ceebc276939c0e7289defcb479707cf9c5f8df47c84d523e14",
       "description": "Trusted initializer rule templates; a new experience binds owner/project. No decisions, grants or uses are carried over."
-    },
-    "README.md": {
-      "sha256": "5edb72e1eed3efddd57eb039689f11c47f007c79829cfe8df83faf45a9be18dd",
-      "description": "Audience-readable inventory and initialization boundary."
-    },
-    "report-annotations.json": {
-      "sha256": "1e780353bf5c466973c319259cc1e783a7392259928e1dec3bd61f5df69ad41b",
-      "description": "Own interpretation of the public reports; no collaborator annotations."
     },
     "skills/authorization-memory/SKILL.md": {
       "sha256": "ec01722f742f1e2cd2a1089c35e8d0fef1090db64133da019f01ff401ab93731",
@@ -94,5 +70,20 @@
       "description": "Own executable skill contracts and local document paths."
     }
   },
-  "hash": "9e236b47fff6005003115b8547c40554082424953d82b3ab9a7f9910f02f7dd4"
+  "publishedSkillIds": [
+    "coordinate-calendar",
+    "plan-conference",
+    "prepare-discussion",
+    "share-materials",
+    "authorization-memory",
+    "reserve-resource",
+    "research-lineage",
+    "semantic-review",
+    "compare-experiments",
+    "research-brief"
+  ],
+  "scenario": {
+    "sha256": "1a3a0120d1219a0bdd2d771cbeaa4eddb24a49dbf3cf93886f891d5907055d7c"
+  },
+  "hash": "9c5f63def2aac337f223b41e03a3545e00f9d03721f432c46940d170f577960f"
 }

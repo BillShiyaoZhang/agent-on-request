@@ -120,15 +120,20 @@ export async function createDemoServer(options = {}) {
   let replays;
   const probes = new Set();
 
-  async function admitChatCollaboration({ workspaceId, role, turn }, args) {
-    const { workflow, objective, recipient, durationMinutes, timeWindow } = args;
+  async function admitChatCollaboration({ workspaceId, role, turn }, args, tool) {
+    const { outcome, objective, recipient, durationMinutes, timeWindow } = args;
+    const outcomeTypes = { shared_time: 'schedule', shared_presentation: 'select_presentation',
+      discussion_plan: 'prepare_discussion', discussion_booking: 'prepare_discussion' };
+    const type = tool === 'peer_inquiry' ? 'capability_inquiry' : outcomeTypes[outcome] ?? 'general';
     const admitted = await collaboration.start(workspaceId, {
-      type: workflow, mode: 'native', command: turn.input, locale: turn.locale, objective,
-      origin: { kind: 'agent', role, requestId: turn.admission_id }, durationMinutes, timeWindow
+      type, mode: 'native', command: turn.input, locale: turn.locale, objective,
+      origin: { kind: 'agent', role, requestId: turn.admission_id }, durationMinutes, timeWindow,
+      ...(type === 'prepare_discussion' ? { requireReservation: outcome === 'discussion_booking' } : {})
     }, role);
     const task = admitted.tasks.find(item => item.origin?.requestId === turn.admission_id && item.origin.role === role);
     requireThat(task, 'CHAT_COLLABORATION_STATE', 'The accepted collaboration request has no task record.', 503);
-    return { taskId: task.id, recipient, workflow: task.type, status: task.status,
+    return { taskId: task.id, recipient, status: task.status,
+      ...(tool === 'peer_inquiry' ? { topic: args.topic, replyIn: 'owner_conversation' } : outcome ? { outcome } : {}),
       ...(task.type === 'schedule' ? { durationMinutes: task.durationMinutes, timeWindow: task.timeWindow } : {}) };
   }
 
@@ -203,7 +208,7 @@ export async function createDemoServer(options = {}) {
         if (section === 'audience' && !recordId && req.method === 'GET') {
           requireThat(w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
           const peer = role === 'Alice' ? 'Bob' : 'Alice';
-          const peerState = { profile: w.profiles[peer], authorizations: collaboration.ledger(w, peer).list() };
+          const peerState = { profile: w.profiles[peer], seedManifest: w.seedManifests?.[peer], authorizations: collaboration.ledger(w, peer).list() };
           const state = researchAudienceState(collaboration.view(w, role), peerState, { endedAt: w.endedAt });
           if (researchChat?.inventory) {
             await Promise.all(Object.keys(state.agents).map(async agentRole => {

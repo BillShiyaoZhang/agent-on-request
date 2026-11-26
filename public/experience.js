@@ -183,7 +183,7 @@ function workbench(state, i18n) {
   ${ui.replayMode && !ui.replay ? '' : `<nav class="role-quick-links" aria-label="${t('跳转到助理', 'Jump to an assistant')}">
     <a href="#agent-title-Alice">Alice ↓</a><a href="#agent-title-Bob">Bob ↓</a></nav>
     <div class="workbench-grid">${renderAgent('Alice')}${renderAgent('Bob')}</div>
-    ${!ui.replayMode && task && ['paused', 'partial'].includes(task.status) ? `<div class="resume-line"><span>${t('任务已暂停', 'Task paused')}</span>
+    ${!ui.replayMode && task && ['paused', 'partial'].includes(task.status) && !(task.type === 'capability_inquiry' && task.result) ? `<div class="resume-line"><span>${t('任务已暂停', 'Task paused')}</span>
       <button type="button" class="button secondary" data-action="resume" data-id="${esc(task.id)}" ${ui.busy ? 'disabled' : ''}>${t('核验并继续', 'Verify and resume')}</button></div>` : ''}
     ${approvals}${timeline(state, settings, i18n)}`}`;
 }
@@ -429,7 +429,11 @@ async function action(button) {
     ui.tabs.Alice = 'chat';
     focusComposer(); return;
   }
-  if (name === 'event') { selectEvent(id); return; }
+  if (name === 'event' || name === 'receipt') {
+    selectEvent(id);
+    if (name === 'receipt') main.querySelector('.event-inspection')?.focus();
+    return;
+  }
   if (name === 'clear-event') {
     ui.eventId = null;
     rememberContext(); render(); return;

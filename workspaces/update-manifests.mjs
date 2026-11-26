@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hashPayload } from '../src/runtime-helpers.mjs';
@@ -28,6 +28,13 @@ for (const name of names.length ? [...new Set(names)] : ['alice', 'bob']) {
   collect();
   for (const file of Object.values(manifest.profile)) if (!files[file]) throw new Error(`Missing profile source: ${file}`);
   manifest.files = files;
+  const scenario = path.resolve(root, '../demo/environment/workspaces', `${name}.json`);
+  if (existsSync(scenario)) {
+    if (!lstatSync(scenario).isFile()) throw new Error('The optional scenario must be a regular role file.');
+    const bytes = readFileSync(scenario);
+    if (JSON.parse(bytes.toString('utf8')).role !== manifest.role) throw new Error('Scenario identity differs from its workspace.');
+    manifest.scenario = { sha256: createHash('sha256').update(bytes).digest('hex') };
+  }
   const updated = { ...manifest, hash: hashPayload(manifest) }, temporary = path.join(directory, '.manifest.tmp');
   writeFileSync(temporary, `${JSON.stringify(updated, null, 2)}\n`);
   renameSync(temporary, manifestFile);

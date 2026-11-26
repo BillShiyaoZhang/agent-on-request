@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Bob",
-  "version": "2.0.2",
+  "version": "2.1.0",
   "name": "Bob",
   "field": "人机交互",
   "description": "A researcher who links user needs, interaction designs, observations and findings to supported design decisions.",
@@ -9,29 +9,13 @@
   "profile": {
     "ontology": "ontology.json",
     "knowledge": "knowledge.json",
-    "calendar": "calendar.json",
-    "materials": "materials.json",
-    "interests": "interests.json",
-    "reportAnnotations": "report-annotations.json",
     "skills": "skills.json",
     "policyTemplates": "policies.json"
   },
   "files": {
-    "calendar.json": {
-      "sha256": "6d5c266042e95db1351f75d97eff5eb7ea5b176c76782c22e6a9c7fd16e726e0",
-      "description": "Own complete starting calendar."
-    },
-    "interests.json": {
-      "sha256": "f6f1c75fcf5577b53807382d0327e4a4287a9e66d2ea07e347b0d80508cfc7a6",
-      "description": "Own research-interest references."
-    },
     "knowledge.json": {
       "sha256": "59d45944e42e4d3b36003725e9a887e583ef77abf27bf6c0e29926acd4fc628f",
       "description": "Private, source-backed personal research knowledge."
-    },
-    "materials.json": {
-      "sha256": "e1d4b35855fe1754ffc99622a55b91c38c6cd0c248599f6d22d853cd6a0f6486",
-      "description": "Own versioned materials and initializer-certified public introductions."
     },
     "ontology.json": {
       "sha256": "65fe40f1c06f9ea40e1de06b94aa6b9f10fc107dc1c3d0e3a552973ce19b71b1",
@@ -40,14 +24,6 @@
     "policies.json": {
       "sha256": "d5c4016a694ac912634ec007e70e7e104d46a6a7bd330f9c2c12c23ee7163406",
       "description": "Trusted initializer rule templates; a new experience binds owner/project. No decisions, grants or uses are carried over."
-    },
-    "README.md": {
-      "sha256": "087b57a487ef34099241244699633d1a08de9b9432a9cc08d6c8b3195a886062",
-      "description": "Audience-readable inventory and initialization boundary."
-    },
-    "report-annotations.json": {
-      "sha256": "007f8cdbe86eb3009d6eca537d36e37f7f78ddd01c4514009e20c12f7f122d35",
-      "description": "Own interpretation of the public reports; no collaborator annotations."
     },
     "skills/authorization-memory/SKILL.md": {
       "sha256": "ec01722f742f1e2cd2a1089c35e8d0fef1090db64133da019f01ff401ab93731",
@@ -94,5 +70,20 @@
       "description": "Own executable skill contracts and local document paths."
     }
   },
-  "hash": "57303350e9391d8407bdb821cb23b78669e33397228c3df9220ea4a0771e03ad"
+  "publishedSkillIds": [
+    "coordinate-calendar",
+    "plan-conference",
+    "prepare-discussion",
+    "share-materials",
+    "authorization-memory",
+    "reserve-resource",
+    "organize-user-study",
+    "review-interaction",
+    "synthesize-findings",
+    "cross-domain-brief"
+  ],
+  "scenario": {
+    "sha256": "57e4eea07338180021eb15d87ff77b18914d1cc5bd84fdb42834f14357dc6f8d"
+  },
+  "hash": "3b160a0cf447b1d5259e5e304a82371f798ca473bc03e6debec3733f1c9ddb0d"
 }

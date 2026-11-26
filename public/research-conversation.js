@@ -62,6 +62,11 @@ export function workspaceInventory(state, { lang = 'zh' } = {}) {
 function resultDescription(result, lang) {
   const T = language(lang);
   switch (result?.outcome) {
+    case 'capabilities_received': return { title: T(`收到 ${text(result.from)} 的能力回复`, `Capability reply from ${text(result.from)}`),
+      body: list(result.skills).length ? T('回复已经核验，询问已结束。', 'The reply was verified and the inquiry is complete.')
+        : T('对方发回了空的能力目录，询问已结束。', 'The peer returned an empty capability list. The inquiry is complete.') };
+    case 'capability_inquiry_declined': return { title: T(`${text(result.from)} 拒绝分享能力`, `${text(result.from)} declined to share capabilities`),
+      body: T('已收到对方的拒绝回复，询问已结束。', 'The peer’s decline was received and the inquiry is complete.') };
     case 'common_time_found': return { title: T('找到共同讨论时间', 'A shared discussion time was found'),
       body: T(`双方交换的空闲时间支持 ${day(result.meeting?.day, lang)} ${text(result.meeting?.time)} 的讨论。`,
         `The exchanged availability supports a discussion on ${day(result.meeting?.day, lang)} ${text(result.meeting?.time)}.`) };
@@ -129,6 +134,9 @@ export function describeActivity(entry = {}, { lang = 'zh', task, conference, au
   if (entry.kind === 'result') return resultDescription(data.result ?? data, lang);
   if (entry.kind === 'message') {
     if (entry.redacted) return { title: T('协作消息已记录', 'Collaboration message recorded'), body: T('消息正文仅向获准的接收方显示。', 'The message text is visible only to its authorized recipient.') };
+    if (entry.name === 'capability_inquiry') return { title: T(`${from} 向 ${to} 询问能力`, `${from} asked ${to} about capabilities`),
+      body: T(`${to} 会按自己的共享权限回答。`, `${to} will answer under its owner’s sharing permissions.`) };
+    if (entry.name === 'capability_inquiry_declined') return resultDescription({ outcome: 'capability_inquiry_declined', from }, lang);
     if (entry.name === 'peer_send') {
       const payload = data.payload ?? {}, confirmed = data.receipt?.status === 'received';
       const receipt = confirmed ? T(`${to} 已确认收到。`, `${to} confirmed reception.`) : T('接收状态见实际回执。', 'The receipt records reception status.');
@@ -426,6 +434,9 @@ export function describeAgentState({ role, task, entries = [], owner, requests =
   if (!task) return state('idle', T('等待任务', 'Ready for a task'), T('主人发送指令后，这里会显示当前进度。', 'Current progress appears here after the owner sends an instruction.'));
   const all = scoped(entries, task), own = all.filter(entry => entry.role === role), latest = own.at(-1);
   if (task.status === 'cancelled') return state('done', T('本次任务已停止', 'Task stopped'), T('活动任务已结束，已经发生的消息和结果保留在记录中。', 'Active work has ended. Existing messages and results remain in the history.'));
+  if (task.type === 'capability_inquiry' && task.result && ['completed', 'partial'].includes(task.status)) {
+    return state('done', T('询问已结束', 'Inquiry complete'), resultDescription(task.result, lang).body);
+  }
   if (task.status === 'completed' && (task.result || own.some(entry => entry.kind === 'result'))) return state('done', T('任务已完成', 'Task complete'), resultDescription(task.result ?? own.findLast(entry => entry.kind === 'result')?.details, lang).body);
   if (task.status === 'partial') return state('done', T('部分工作已完成', 'Partially complete'), task.result ? resultDescription(task.result, lang).body : T('已完成的工作保留，仍有步骤没有执行。', 'Completed work is retained; some steps were not executed.'));
   if (task.status === 'paused') return state('error', T('已暂停，等待恢复', 'Paused; recovery needed'), T('需要先核验当前状态，再从已保存的进度恢复。', 'Verify the current state before resuming saved work.'));
@@ -457,6 +468,9 @@ export function describeAgentState({ role, task, entries = [], owner, requests =
     return state('waiting', T('等待协作中的主人决定', 'Waiting for an owner decision'), T('协作停在需要人类决定的步骤；具体待审内容只在对应主人窗口显示。', 'Collaboration is waiting at a human decision step. Exact pending content appears only in the corresponding owner’s window.'));
   }
   if (task.status === 'completed') return state('waiting', T('等待核验结果', 'Awaiting a verified result'), T('运行状态已经更新，尚无可供汇报的核验结果。', 'The run status changed, but no verified result is available yet.'));
+  if (task.type === 'capability_inquiry' && task.origin?.role === role) {
+    return state('waiting', T('等待能力回复', 'Waiting for capability reply'), T('收到对方回复后，询问即结束。', 'The inquiry ends when the peer replies.'));
+  }
   if (latest?.kind === 'approval' && ['approved', 'denied'].includes(latest.status)) return state('working', T('已收到主人决定，继续处理', 'Owner decision received; continuing'), T('Agent 正按当前决定检查下一步，执行结果会另行核验。', 'The agent is checking the next step against the decision. Execution results will be verified separately.'));
   if (latest?.kind === 'checkpoint' && (latest.status === 'waiting_peer'
     || latest.name === 'native_run' && latest.status === 'checkpoint_saved' && task.checkpoints?.[role]?.status === 'waiting_peer')) return state('waiting', T(`等待 ${peer(role)} 的消息`, `Waiting for ${peer(role)}`), T('进度已保存，收到对方的实际信息后继续。', 'Progress is saved. Work continues after information actually arrives from the peer.'));

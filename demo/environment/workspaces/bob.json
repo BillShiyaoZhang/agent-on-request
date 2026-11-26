@@ -1,0 +1,100 @@
+{
+  "role": "Bob",
+  "calendar": [
+    {
+      "day": "Tue",
+      "time": "10:30–11:30",
+      "status": "Busy"
+    },
+    {
+      "day": "Tue",
+      "time": "14:00–15:00",
+      "status": "Busy"
+    },
+    {
+      "day": "Wed",
+      "time": "09:00–10:00",
+      "status": "Free"
+    },
+    {
+      "day": "Wed",
+      "time": "15:00–16:00",
+      "status": "Busy"
+    },
+    {
+      "day": "Thu",
+      "time": "15:00–16:00",
+      "status": "Free"
+    }
+  ],
+  "materials": [
+    {
+      "id": "bob:public-intro",
+      "version": "1",
+      "label": "Bob public research introduction",
+      "fields": {
+        "summary": "Bob studies human-AI interaction, user control and understandable agent collaboration."
+      },
+      "visibility": "public",
+      "sourceIds": [
+        "bob:project",
+        "bob:topic-control"
+      ],
+      "source": "synthetic:bob:research-fixture:2.0.0",
+      "ownerConfirmedVisibility": true
+    },
+    {
+      "id": "bob:research-brief",
+      "version": "1",
+      "label": "Bob HCI discussion brief",
+      "fields": {
+        "summary": "We investigate how people inspect and direct cooperation between assistants.",
+        "method": "Separate proposed content, owner decisions and actual reception in the interface.",
+        "results": "Fictional study observations motivate visible disclosure boundaries; no empirical claim is made.",
+        "note": "Private study notes remain local unless their exact version is approved for disclosure."
+      },
+      "visibility": "private",
+      "sourceIds": [
+        "bob:paper-version",
+        "bob:finding",
+        "bob:observation"
+      ],
+      "source": "synthetic:bob:research-fixture:2.0.0",
+      "ownerConfirmedVisibility": true
+    }
+  ],
+  "interests": [
+    "bob:topic-alignment",
+    "bob:topic-control",
+    "bob:topic-transparency"
+  ],
+  "reportAnnotations": [
+    {
+      "reportId": "R1",
+      "recordType": "bob:PresentationActivity",
+      "topicIds": [],
+      "source": "synthetic:conference:program:1",
+      "version": "1"
+    },
+    {
+      "reportId": "R2",
+      "recordType": "bob:PresentationActivity",
+      "topicIds": [
+        "bob:topic-alignment",
+        "bob:topic-transparency"
+      ],
+      "source": "synthetic:conference:program:1",
+      "version": "1"
+    },
+    {
+      "reportId": "R3",
+      "recordType": "bob:PresentationActivity",
+      "topicIds": [
+        "bob:topic-control",
+        "bob:topic-transparency"
+      ],
+      "source": "synthetic:conference:program:1",
+      "version": "1"
+    }
+  ]
+}

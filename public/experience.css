@@ -162,6 +162,10 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .peer-request .bubble { border-inline-start: 2px solid var(--role-color); }
 .bubble p { white-space: pre-wrap; }
 .bubble strong + p { margin-top: .25rem; }
+.inquiry-skills { margin-block: .45rem; padding-inline-start: 1.1rem; }
+.inquiry-skills li + li { margin-top: .32rem; }
+.inquiry-skills span { color: var(--muted); display: block; }
+.bubble .text-link { margin-top: .2rem; }
 .composer { margin-top: auto; padding: .65rem 1.15rem 1rem; }
 .composer-field { position: relative; }
 .composer textarea { display: block; width: 100%; min-height: 58px; border: 1px solid #2c41384d; border-radius: .8rem; resize: vertical; background: var(--paper-light); padding: .65rem 3.15rem .58rem .8rem; font-size: .94rem; }

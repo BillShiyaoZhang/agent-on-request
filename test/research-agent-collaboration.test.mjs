@@ -124,14 +124,133 @@ test('open-ended collaboration starts privately and opens its peer request only 
     expectedRevision: approval.revision, expectedPayloadHash: approval.payloadHash });
   const delivery = await engine.tool(workspaceId, id, 'Alice', 'peer_send', { resourceId: draft.id, fields: ['request'] });
   const peer = await status('Bob');
+  assert(!Object.hasOwn(peer, 'conference') && !Object.hasOwn(peer, 'ownCalendar') && !Object.hasOwn(peer, 'ownReportAnnotations'));
+  const evidence = await engine.tool(workspaceId, id, 'Bob', 'knowledge_search');
+  assert.deepEqual(evidence.calendar, []);
+  assert.deepEqual(evidence.reportAnnotations, []);
   assert.equal(engine.view(workspace, 'Bob').tasks[0].id, id);
   assert.equal(peer.requests[0].kind, 'collaboration_request');
   assert.equal(peer.requests[0].source, 'agent');
   assert.equal(peer.requests[0].messageId, delivery.operationId);
   assert.deepEqual(peer.received[0].payload, { request: 'Compare methods for a small study.' });
   assert(!JSON.stringify(peer).includes('PRIVATE-'));
+  await assert.rejects(engine.tool(workspaceId, id, 'Alice', 'peer_request', { kind: 'availability' }), { code: 'RESEARCH_COLLABORATION_SCOPE' });
+  await assert.rejects(engine.tool(workspaceId, id, 'Bob', 'peer_send', { resourceId: 'working-ontology' }), { code: 'RESEARCH_COLLABORATION_SCOPE' });
   await assert.rejects(engine.tool(workspaceId, id, 'Bob', 'peer_send', { resourceId: 'bob:research-brief' }), { code: 'AUTHORIZATION_REQUIRED' });
   const reply = await engine.tool(workspaceId, id, 'Bob', 'peer_send', { resourceId: 'bob:public-intro' });
   await engine.tool(workspaceId, id, 'Alice', 'task_checkpoint', { status: 'complete', summary: 'Reviewed the received reply.' });
   assert.deepEqual(workspace.tasks.at(-1).result, { outcome: 'collaboration_completed', receipts: [delivery.operationId, reply.operationId] });
+});
+
+test('capability inquiry sends one bounded request, publishes only configured descriptions, and closes on the verified reply', async t => {
+  const transfers = [], roles = [];
+  const { engine, workspaceId, workspace } = await fixture(t, {
+    nativeClient: { run(args) { roles.push(args.role); assert(!args.input.includes('OWNER-ONLY')); return nativeClient.run(args); } },
+    peerTransport: { async transfer(role, value) { transfers.push({ role, value }); return value; } }
+  });
+  const [published, hidden] = workspace.profiles.Bob.skills;
+  workspace.profiles.Bob.publishedSkillIds = [published.id];
+  const input = { type: 'capability_inquiry', mode: 'native', command: 'OWNER-ONLY: What can Bob help with?',
+    origin: { kind: 'agent', role: 'Alice', requestId: 'capability-question' } };
+  const state = await engine.start(workspaceId, input);
+  const task = state.tasks[0], opening = transfers[0].value;
+  assert.equal(opening.kind, 'capability_inquiry');
+  assert.equal(opening.payload.kind, 'capabilities');
+  assert.equal(opening.id, task.initialRequestId);
+  assert.equal(engine.assignments.has('Alice'), false);
+  const scoped = await engine.tool(workspaceId, task.id, 'Bob', 'task_status');
+  assert.deepEqual(Object.keys(scoped), ['task', 'requests', 'pending', 'sourceResources']);
+  assert.deepEqual(scoped.requests, [opening.payload]);
+  assert(!JSON.stringify(scoped).includes('OWNER-ONLY'));
+  assert.equal(engine.ledger(workspace, 'Alice').pendingRequests().length, 0);
+  for (const [role, action, args] of [
+    ['Alice', 'peer_send', { resourceId: 'capabilities' }],
+    ['Bob', 'peer_request', { kind: 'ontology' }],
+    ['Bob', 'peer_send', { resourceId: 'availability' }],
+    ['Bob', 'authorization_request', { resourceId: 'capabilities', action: 'reservation.submit' }],
+    ['Bob', 'artifact_prepare', { kind: 'brief' }],
+    ['Bob', 'knowledge_search', {}]
+  ]) await assert.rejects(engine.tool(workspaceId, task.id, role, action, args), { code: 'RESEARCH_INQUIRY_SCOPE' });
+  const check = await engine.tool(workspaceId, task.id, 'Bob', 'authorization_check', { action: 'peer.send', resourceId: 'capabilities', fields: ['skills'] });
+  assert.equal(check.status, 'allowed');
+  assert(!Object.hasOwn(check, 'intent'));
+  await assert.rejects(engine.tool(workspaceId, task.id, 'Bob', 'task_checkpoint', { status: 'complete', summary: 'Invalid denial claim.' }),
+    { code: 'RESEARCH_INQUIRY_REPLY_REQUIRED' });
+  assert.equal(workspace.tasks[0].status, 'running');
+  assert.equal(transfers.length, 2);
+  const send = await engine.tool(workspaceId, task.id, 'Bob', 'peer_send', { resourceId: 'capabilities', fields: ['skills'] });
+  const finished = engine.view(workspace, 'Alice').tasks[0];
+  const { id, label, description } = published;
+  assert.equal(finished.status, 'completed');
+  assert.deepEqual(finished.result, { outcome: 'capabilities_received', from: 'Bob', skills: [{ id, label, description }], receipts: [send.operationId] });
+  assert.deepEqual(roles, ['Bob']);
+  assert.deepEqual(workspace.tasks[0].wakeRoles, { Alice: false, Bob: false });
+  assert.equal(workspace.messages[0].replyTo, opening.id);
+  assert.equal(transfers.length, 4);
+  for (const { role, value: { signature, ...value } } of transfers) {
+    assert(verify(null, Buffer.from(canonical(value)), workspace.keys[role].public, Buffer.from(signature, 'base64')));
+  }
+  assert(!JSON.stringify(transfers).includes('OWNER-ONLY'));
+  assert(!JSON.stringify(transfers).includes(hidden.id));
+  assert.equal(engine.view(workspace, 'Alice').activity.filter(event => event.kind === 'result').length, 1);
+  assert.equal(engine.view(workspace, 'Bob').activity.filter(event => event.kind === 'result').length, 0);
+  assert.equal((await engine.start(workspaceId, input)).tasks[0].id, task.id);
+  assert.equal(transfers.length, 4);
+  await assert.rejects(engine.tool(workspaceId, task.id, 'Bob', 'peer_send', { resourceId: 'capabilities' }), { code: 'RESEARCH_TASK_CLOSED' });
+  assert.equal((await engine.end(workspaceId)).tasks[0].status, 'completed');
+  assert.equal(transfers.length, 4);
+});
+
+test('an inquiry runs alongside an unrelated approval and reports a verified decline using only the receiving owner', async t => {
+  const token = 'bob-research-owner-scope-gateway-token';
+  const { engine, workspaceId, workspace } = await fixture(t, { nativeClient, agentTokens: { Bob: token } });
+  const older = (await engine.start(workspaceId, { type: 'general', mode: 'native', command: 'Draft a research request.',
+    origin: { kind: 'agent', role: 'Alice', requestId: 'older' } })).tasks[0];
+  const brief = await engine.tool(workspaceId, older.id, 'Alice', 'artifact_prepare', { kind: 'brief', title: 'Request', fields: { request: 'Suggest a study.' } });
+  await engine.tool(workspaceId, older.id, 'Alice', 'authorization_request', { resourceId: brief.id });
+  await engine.ownerPolicy(workspaceId, 'Bob', { effect: 'ask', actions: ['peer.send'], resources: ['capabilities'], recipients: ['Alice'], purposes: ['academic_coordination'] });
+  const newer = (await engine.start(workspaceId, { type: 'capability_inquiry', mode: 'native', command: 'What can Bob help with?',
+    origin: { kind: 'agent', role: 'Alice', requestId: 'later' } })).tasks.at(-1);
+  const arguments_ = { resourceId: 'capabilities', fields: ['skills'] };
+  const request = await engine.agentTool(token, { name: 'peer_send', assignmentId: engine.agentContext(token).assignmentId, arguments: arguments_ });
+  assert.equal(request.status, 'pending');
+  assert.equal(request.intent.action, 'peer.send');
+  assert.equal(request.intent.recipient, 'Alice');
+  assert.deepEqual(request.intent.fields, ['skills']);
+  assert.equal(workspace.messages.length, 0);
+  assert.equal(workspace.tasks.at(-1).checkpoints.Bob.requestId, request.id);
+  assert(engine.view(workspace, 'Bob').activity.some(event => event.kind === 'approval' && event.name === 'authorization_request' && event.requestId === request.id));
+  await assert.rejects(engine.resume(workspaceId, newer.id), { code: 'RESEARCH_OWNER_REQUIRED' });
+  await assert.rejects(engine.tool(workspaceId, newer.id, 'Bob', 'task_checkpoint', { status: 'complete' }), { code: 'RESEARCH_OWNER_REQUIRED' });
+  await assert.rejects(engine.decide(workspaceId, 'Alice', request.id, { decision: 'deny' }), { code: 'AUTHORIZATION_NOT_FOUND' });
+  await engine.decide(workspaceId, 'Bob', request.id, { decision: 'deny', expectedRevision: request.revision, expectedPayloadHash: request.payloadHash });
+  const [oldState, declined] = engine.view(workspace, 'Alice').tasks;
+  assert.equal(oldState.status, 'needs_owner');
+  assert.equal(declined.status, 'partial');
+  assert.deepEqual(declined.result, { outcome: 'capability_inquiry_declined', from: 'Bob', receipts: [`decline:${newer.id}`] });
+  const reply = declined.exchanges.at(-1);
+  assert.equal(reply.payload.replyTo, newer.initialRequestId);
+  assert.equal(reply.receipt.status, 'received');
+  assert.equal(workspace.messages.length, 0);
+});
+
+test('a discussion plan completes from an authorized agenda receipt and keeps reservation tools outside its scope', async t => {
+  const { engine, workspaceId, workspace } = await fixture(t, { nativeClient });
+  const task = (await engine.start(workspaceId, { type: 'prepare_discussion', mode: 'native', command: 'Prepare an agenda with Bob.', requireReservation: false,
+    origin: { kind: 'agent', role: 'Alice', requestId: 'plan' } })).tasks[0];
+  const scoped = await engine.tool(workspaceId, task.id, 'Alice', 'task_status');
+  assert(!Object.hasOwn(scoped, 'execution') && !Object.hasOwn(scoped, 'conference'));
+  await assert.rejects(engine.tool(workspaceId, task.id, 'Alice', 'resource_search', {}), { code: 'RESEARCH_COLLABORATION_SCOPE' });
+  await assert.rejects(engine.tool(workspaceId, task.id, 'Alice', 'artifact_prepare', { kind: 'reservation' }), { code: 'RESEARCH_COLLABORATION_SCOPE' });
+  const source = await engine.tool(workspaceId, task.id, 'Bob', 'peer_send', { resourceId: 'bob:public-intro' });
+  const agenda = await engine.tool(workspaceId, task.id, 'Alice', 'artifact_prepare', { kind: 'agenda', title: 'Agenda',
+    fields: { agenda: 'Compare each research approach from Bob’s introduction.' }, sourceRefs: [source.operationId] });
+  const approval = await engine.tool(workspaceId, task.id, 'Alice', 'authorization_request', { resourceId: agenda.id });
+  await engine.decide(workspaceId, 'Alice', approval.id, { decision: 'allow', fields: ['agenda'],
+    expectedRevision: approval.revision, expectedPayloadHash: approval.payloadHash });
+  const delivery = await engine.tool(workspaceId, task.id, 'Alice', 'peer_send', { resourceId: agenda.id, fields: ['agenda'] });
+  assert.deepEqual(workspace.tasks[0].result, { outcome: 'discussion_plan_prepared',
+    artifacts: [{ id: agenda.id, owner: 'Alice', version: agenda.version }], receipts: [source.operationId, delivery.operationId] });
+  assert.equal(workspace.tasks[0].status, 'completed');
+  assert.deepEqual(workspace.reservations, []);
 });

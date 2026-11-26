@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describeActivity, describeAgentState, workspaceInventory } from '../public/research-conversation.js';
+import { agentPanel, strings, timeline } from '../public/experience-view.js';
 import { researchConference, researchProfile, researchWorkspaceManifest } from '../src/research-profiles.mjs';
 import { ResearchEngine } from '../src/research-engine.mjs';
+import { researchAudienceState } from '../src/research-audience.mjs';
+import { hashPayload } from '../src/runtime-helpers.mjs';
 
 const currentTask = overrides => ({ id: 'task-current', type: 'prepare_discussion', status: 'running',
   checkpoints: {}, result: null, ...overrides });
@@ -213,4 +216,79 @@ test('audience summaries consume real engine message and approval records withou
     requests: preparation.authorizations.requests, policyCandidates: preparation.policyCandidates });
   assert.equal(peer.needsOwner, false);
   assert.equal(peer.tone, 'waiting');
+});
+
+test('a capability inquiry publishes one receipt-backed answer with origin and no undisclosed claims', () => {
+  const alice = { role: 'Alice', knowledge: { nodes: [], edges: [] } };
+  const bob = { role: 'Bob', knowledge: { nodes: [], edges: [] } };
+  const payload = { skills: [{ id: 'prototype-review', label: 'Prototype review', description: '<review notes>' }] };
+  const reply = { id: 'reply-inquiry', taskId: 'task-current', from: 'Bob', to: 'Alice', resourceId: 'capabilities',
+    replyTo: 'inquiry-opening', fields: ['skills'], payload,
+    receipt: { status: 'received', operationId: 'reply-inquiry', receiver: 'Alice', payloadHash: hashPayload(payload) } };
+  const opening = event({ id: 'inquiry-open', name: 'capability_inquiry', messageId: 'inquiry-opening', details: { kind: 'capabilities' } });
+  const incoming = event({ id: 'inquiry-incoming', sequence: 2, from: 'Bob', to: 'Alice', direction: 'incoming', messageId: reply.id,
+    details: { resourceId: 'capabilities', payload: reply.payload, receipt: reply.receipt } });
+  const result = event({ id: 'inquiry-result', sequence: 3, kind: 'result', name: 'verified_result', from: 'Alice', to: 'owner:Alice', status: 'completed' });
+  const task = currentTask({ type: 'capability_inquiry', status: 'completed', origin: { kind: 'agent', role: 'Alice' }, initialRequestId: 'inquiry-opening',
+    result: { outcome: 'capabilities_received', from: 'Bob', skills: [{ label: 'Unverified extra skill' }], receipts: [reply.id] } });
+  const ownerState = { owner: 'Alice', profile: alice, authorizations: {}, messages: [reply], tasks: [task], activity: [opening, incoming, result] };
+  const state = researchAudienceState(ownerState, { profile: bob });
+  const selected = state.timeline.find(item => item.id === result.id);
+  assert.deepEqual(state.tasks[0].result.skills, payload.skills);
+  assert.equal(state.timeline.filter(item => item.receipt?.operationId === reply.id).length, 1);
+  assert.equal(selected.from, 'Bob');
+  assert.equal(state.agents.Alice.knowledge.nodes.find(item => item.id === reply.id).from, 'Bob');
+  for (const lang of ['zh', 'en']) {
+    const i18n = strings(lang);
+    const chat = agentPanel(state.agents.Alice, state, {}, i18n);
+    assert.equal(chat.split('Prototype review').length - 1, 1);
+    assert.match(chat, /&lt;review notes&gt;/);
+    assert.match(chat, /Bob 助理|Bob’s agent/);
+    assert.match(chat, /询问已结束|Inquiry complete/);
+    assert.match(chat, /查看回执|View receipt/);
+    const trace = timeline(state, { event: selected }, i18n);
+    assert.match(trace, /Alice 向 Bob 询问能力|Alice asked Bob about capabilities/);
+    assert.match(trace, /reply-inquiry/);
+  }
+  const unrelated = researchAudienceState({ ...ownerState, messages: [{ ...reply, replyTo: 'unrelated' }] }, { profile: bob });
+  assert.equal(unrelated.tasks[0].result, null);
+  assert.equal(unrelated.timeline.some(item => item.id === result.id), false);
+  const absent = researchAudienceState({ ...ownerState, messages: [] }, { profile: bob });
+  assert.equal(absent.tasks[0].result, null);
+  assert.equal(absent.timeline.some(item => item.id === result.id), false);
+});
+
+test('an authenticated capability decline ends the inquiry with a receipt and no capability claims', () => {
+  const payload = { kind: 'capability_inquiry_declined', replyTo: 'inquiry-opening' };
+  const exchange = { id: 'decline-proof', taskId: 'task-current', kind: 'capability_inquiry_declined', from: 'Bob', to: 'Alice', payload,
+    receipt: { status: 'received', operationId: 'decline-proof', receiver: 'Alice', payloadHash: hashPayload(payload) } };
+  const task = currentTask({ type: 'capability_inquiry', status: 'partial', origin: { kind: 'agent', role: 'Alice' }, initialRequestId: 'inquiry-opening',
+    exchanges: [exchange], result: { outcome: 'capability_inquiry_declined', from: 'Bob', receipts: [exchange.id] } });
+  const profile = { knowledge: { nodes: [], edges: [] } };
+  const result = event({ kind: 'result', name: 'verified_result', status: 'partial' });
+  const state = researchAudienceState({ owner: 'Alice', profile, authorizations: {}, messages: [], tasks: [task], activity: [result] }, { profile });
+  assert.equal(state.timeline[0].receipt.operationId, 'decline-proof');
+  assert.equal(state.tasks[0].result.skills, undefined);
+  assert.match(agentPanel(state.agents.Alice, state, {}, strings('en')), /Bob declined to share capabilities/);
+});
+
+test('an older visitor retains the same redacted peer examples when its archived core sources still match', () => {
+  const alice = researchProfile('Alice');
+  const bob = researchProfile('Bob');
+  const { hash, ...current } = researchWorkspaceManifest('Bob');
+  const previous = { ...current, version: 'previous-scenario-bundle' };
+  const priorManifest = { ...previous, hash: hashPayload(previous) };
+  bob.seed.hash = priorManifest.hash;
+  const ownerState = { owner: 'Alice', profile: alice, authorizations: {}, tasks: [], activity: [], messages: [] };
+  const peer = researchAudienceState(ownerState, { profile: bob, seedManifest: priorManifest }).agents.Bob;
+  assert.equal(peer.knowledge.scope, 'demo-and-received');
+  assert.ok(peer.knowledge.nodes.some(node => node.sample));
+  assert.ok(peer.knowledge.nodes.every(node => !node.properties && !node.source));
+  const alteredPrior = structuredClone(previous);
+  alteredPrior.files[alteredPrior.profile.knowledge].sha256 = 'a'.repeat(64);
+  const mismatchedManifest = { ...alteredPrior, hash: hashPayload(alteredPrior) };
+  bob.seed.hash = mismatchedManifest.hash;
+  const mismatched = researchAudienceState(ownerState, { profile: bob, seedManifest: mismatchedManifest }).agents.Bob;
+  assert.equal(mismatched.knowledge.scope, 'received');
+  assert.deepEqual(mismatched.knowledge.nodes, []);
 });

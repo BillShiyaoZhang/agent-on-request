@@ -40,7 +40,7 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   assert.match(run.instructions, /agent-collaboration/);
   const callback = '/api/research/chat-agent-tools';
   const payload = { sessionId: run.sessionId, runId: 'run_chat_admission_fixture', name: 'collaboration_request',
-    arguments: { recipient: 'Bob', workflow: 'schedule', objective: 'Find one common hour', durationMinutes: 60,
+    arguments: { recipient: 'Bob', outcome: 'shared_time', objective: 'Find one common hour', durationMinutes: 60,
       timeWindow: { startDate: '2026-11-23', endDate: '2026-11-29' } } };
   assert.equal((await call(callback, owner.token, payload)).status, 401);
   assert.equal((await call(callback, keys.Bob, payload)).data.error.code, 'CHAT_AGENT_SCOPE');
@@ -68,6 +68,44 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   assert(!JSON.stringify(bobView).includes('Owner-only note'));
   await call(`${path}/end`, owner.token, {});
   assert.equal((await call(callback, keys.Alice, payload)).data.error.code, 'CHAT_AGENT_SCOPE');
+});
+
+test('ordinary chat admits a typed capability inquiry with an authenticated sender and no forwarded owner text', async t => {
+  const keys = { Alice: 'alice-explorer-inquiry-fixture-token', Bob: 'bob-explorer-inquiry-fixture-token' };
+  const { promise: ready, resolve: started } = Promise.withResolvers();
+  const { app, call } = await fixture(t, {
+    researchChatAgentCredentials: keys,
+    researchNative: { async run({ signal }) {
+      if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      return { status: 'completed' };
+    } },
+    researchChatNative: { async run(run) {
+      run.onAdmitted('run_capability_fixture');
+      started(run);
+      await new Promise(resolve => run.signal.addEventListener('abort', resolve, { once: true }));
+      return 'Stopped';
+    } }
+  });
+  const owner = (await call('/api/experience/workspaces', null, {})).data;
+  const path = `/api/research/workspaces/${owner.workspaceId}`;
+  assert.equal((await call(`${path}/chat`, owner.token, { text: '问下 Bob 它能配合你什么事情。私有备注 OWNER_ONLY。', locale: 'zh' })).status, 202);
+  const run = await ready;
+  assert.match(run.instructions, /use peer_inquiry for capabilities/);
+  const callback = '/api/research/chat-agent-tools';
+  const inquiry = { sessionId: run.sessionId, runId: 'run_capability_fixture', name: 'peer_inquiry', arguments: { recipient: 'Bob', topic: 'capabilities' } };
+  assert.equal((await call(callback, owner.token, inquiry)).status, 401);
+  assert.equal((await call(callback, keys.Bob, inquiry)).status, 409);
+  assert.equal((await call(callback, keys.Alice, { ...inquiry, arguments: { ...inquiry.arguments, objective: 'Start a discussion' } })).status, 422);
+  assert.equal((await call(callback, keys.Alice, { ...inquiry, arguments: { ...inquiry.arguments, topic: 'availability' } })).status, 422);
+  const admitted = await call(callback, keys.Alice, inquiry);
+  assert.equal(admitted.status, 200);
+  assert.equal(admitted.data.replyIn, 'owner_conversation');
+  assert.equal((await call(callback, keys.Alice, inquiry)).data.taskId, admitted.data.taskId);
+  const workspace = app.collaboration.get(owner.workspaceId);
+  assert.equal(workspace.tasks.length, 1);
+  assert.equal(workspace.tasks[0].type, 'capability_inquiry');
+  assert.doesNotMatch(JSON.stringify(app.collaboration.view(workspace, 'Bob')), /OWNER_ONLY/);
+  assert.equal((await call(`${path}/end`, owner.token, {})).status, 200);
 });
 
 test('audience projection keeps Bob authority and private facts behind the owner boundary, and uses verified receipts', async t => {
