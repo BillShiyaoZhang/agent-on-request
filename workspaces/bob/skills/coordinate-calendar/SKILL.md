@@ -1,7 +1,7 @@
 ---
 name: coordinate-calendar
 description: Find a mutually offered interval using only scoped availability and actual peer receipts.
-version: 2.0.0
+version: 2.1.0
 metadata:
   hermes:
     category: research
@@ -11,22 +11,24 @@ metadata:
 
 ## When to use
 
-Find a mutually offered interval using only scoped availability and actual peer receipts.
+Show Bob's owner the local calendar, or negotiate a time in the scope of a verified request from Alice.
 
 ## Ontology and contract
 
 - Modules: time.
 - Inputs: TimeInterval.
 - Outputs: AttendancePlan.
-- Tools: `knowledge_search`, `authorization_check`, `peer_request`, `peer_send`, `task_status`.
+- Tools: `workspace_calendar`, `task_status`, `knowledge_search`, `authorization_check`, `authorization_request`, `peer_send`, `peer_request`, `skill_action`.
 - Effects: disclose-availability. Skill instructions do not themselves grant these effects.
 
 ## Procedure
 
-1. Read your own offered Free intervals with knowledge_search. Treat absent events as unknown, not implicitly offered time.
-2. Check authorization_check for the exact dates, fields, recipient and academic-coordination purpose before peer_send. Never send event titles or private notes as availability.
-3. Use peer_request for the other agent's scoped availability. Base the intersection only on received records, then choose an interval containing the requested duration.
-4. Report a mutually offered time. Do not claim a calendar invitation or room booking exists without the corresponding operation receipt.
+For an owner asking about Bob's calendar, use `workspace_calendar`. It uses the companion `read-calendar` action and returns only day, time and status.
+
+1. Read `task_status`. Use the actual requested duration and date scope. Use `knowledge_search` to inspect a relevant source ID when needed. An empty entry does not offer additional time.
+2. Check `authorization_check` for `action: "peer.send"` and `resourceId: "availability"`. For a pending decision, follow `authorization-memory`. Once allowed, use `peer_send({resourceId: "availability"})` to share the controller's scoped projection. Ask for Alice's availability using `peer_request` only if her agent has not already been sent the scheduling request or offered availability.
+3. Use the receipt-backed meeting in `task_status` when it exists. You can call `skill_action({skill: "coordinate-calendar", action: "find-overlap"})` to calculate the first mutually offered interval that satisfies the request. The controller supplies the actual received data. Missing or late availability can yield no meeting.
+4. Report the result with its scope. Use `agent-collaboration` for any follow-up that your owner asks to pursue.
 
 ## Verification
 

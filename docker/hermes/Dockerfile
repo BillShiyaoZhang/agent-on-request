@@ -6,6 +6,7 @@ ARG DEMO_WORKSPACE_ROLE=alice
 COPY docker/hermes/config.yaml /opt/hermes/cli-config.yaml.example
 COPY docker/hermes/healthcheck.py /opt/hermes/demo-healthcheck.py
 COPY docker/hermes/configure-profile.py /opt/hermes/configure-demo-profile.py
+COPY docker/hermes/demo_skill_scope.py /opt/hermes/demo_skill_scope.py
 COPY docker/hermes/dashboard-forward.py /opt/hermes/demo-dashboard-forward.py
 COPY docker/hermes/research-tools.py /opt/demo-research/research-tools.py
 COPY workspaces/${DEMO_WORKSPACE_ROLE}/ /opt/demo-workspace/
@@ -20,7 +21,8 @@ RUN uv_bin="$(python3 -c 'from pm import uv_launcher; print(uv_launcher("uv") or
     && "$uv_bin" pip install \
       --python /opt/hermes/.venv/bin/python --target /opt/demo-kg/plugins/kg/_vendor \
       --require-hashes -r /opt/demo-kg/plugins/kg/requirements.lock
-RUN mkdir -p /opt/hermes/demo-empty-bundled-plugins
+RUN mkdir -p /opt/hermes/demo-empty-bundled-plugins \
+    && sed -i 's/skip_disabled=False, include_editorial=True/skip_disabled=False/' /opt/hermes/gateway/platforms/api_server.py
 RUN mkdir -p /etc/s6-overlay/s6-rc.d/dashboard-forward/dependencies.d \
     && printf 'longrun\n' > /etc/s6-overlay/s6-rc.d/dashboard-forward/type \
     && touch /etc/s6-overlay/s6-rc.d/dashboard-forward/dependencies.d/base \
@@ -37,6 +39,7 @@ ENV API_SERVER_ENABLED=true \
     HERMES_DASHBOARD_PORT=9119 \
     DEMO_DASHBOARD_FORWARD_PORT=9129 \
     HERMES_BUNDLED_PLUGINS=/opt/hermes/demo-empty-bundled-plugins \
+    HERMES_BUNDLED_SKILLS=/opt/hermes/demo-empty-bundled-plugins \
     HERMES_DISABLE_LAZY_INSTALLS=1 \
     NO_PROXY=127.0.0.1,localhost \
     no_proxy=127.0.0.1,localhost

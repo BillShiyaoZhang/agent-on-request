@@ -250,6 +250,7 @@ const toolState = (name, lang) => ({
   resource_search: ['正在查询可用场地', 'Searching available venues'], reservation_submit: ['正在提交已批准的预约', 'Submitting the approved booking'],
   receipt_inspect: ['正在核验实际结果', 'Checking actual receipts'], task_status: ['正在读取协作进度', 'Reading collaboration progress'],
   task_checkpoint: ['正在保存任务进度', 'Saving progress'], research_skills_list: ['正在选择适用技能', 'Choosing a skill'], research_skill_view: ['正在读取技能方法', 'Reading skill instructions'],
+  skill_action: ['正在运行技能动作', 'Running a skill action'],
 }[name]?.[lang === 'en' ? 1 : 0] ?? language(lang)('正在处理当前任务', 'Working on the current task'));
 
 const completedToolState = (name, lang) => ({
@@ -263,6 +264,7 @@ const completedToolState = (name, lang) => ({
   resource_search: ['已完成场地查询', 'Venue search completed'], reservation_submit: ['已取得预约操作结果', 'Booking operation result received'],
   receipt_inspect: ['已查询实际回执', 'Actual receipts inspected'], task_status: ['已读取协作进度', 'Collaboration progress retrieved'],
   task_checkpoint: ['已保存任务进度', 'Task progress saved'], research_skills_list: ['已列出适用技能', 'Available skills listed'], research_skill_view: ['已读取技能方法', 'Skill instructions retrieved'],
+  skill_action: ['已取得技能结果', 'Skill action result returned'],
 }[name]?.[lang === 'en' ? 1 : 0] ?? language(lang)('刚完成一项工具动作', 'A tool action just finished'));
 
 const timelineKinds = new Set(['command', 'message', 'response', 'result', 'approval', 'tool', 'run', 'checkpoint']);

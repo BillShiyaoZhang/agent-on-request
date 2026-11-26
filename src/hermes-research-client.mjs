@@ -6,7 +6,7 @@ export const RESEARCH_TOOL_NAMES = Object.freeze([
   'peer_describe', 'peer_request', 'peer_send', 'alignment_propose', 'alignment_accept',
   'authorization_check', 'authorization_request', 'authorization_list', 'authorization_propose_policy',
   'resource_search', 'reservation_submit', 'receipt_inspect', 'task_checkpoint', 'task_status',
-  'research_skills_list', 'research_skill_view',
+  'research_skills_list', 'research_skill_view', 'skill_action',
 ]);
 const EXPECTED = new Set(RESEARCH_TOOL_NAMES);
 const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'incomplete']);
@@ -91,7 +91,7 @@ export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pol
     invariant(enabled.length === 1 && enabled[0].name === 'research' && enabled[0].configured !== false
       && tools.length === EXPECTED.size && new Set(tools).size === EXPECTED.size
       && tools.every(name => EXPECTED.has(name)), 'HERMES_RESEARCH_TOOLS',
-    'Enable only the exact research toolset, including read-only research skill access.', 503);
+    'Enable the exact research toolset with read-only workspace skill access and reviewed skill actions.', 503);
     return value;
   }
   async function check({ role, signal } = {}) {

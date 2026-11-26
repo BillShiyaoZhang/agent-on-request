@@ -149,7 +149,11 @@ test('capability inquiry sends one bounded request, publishes only configured de
     peerTransport: { async transfer(role, value) { transfers.push({ role, value }); return value; } }
   });
   const [published, hidden] = workspace.profiles.Bob.skills;
-  workspace.profiles.Bob.publishedSkillIds = [published.id];
+  const retired = ['plan-conference', 'prepare-discussion'];
+  workspace.profiles.Bob.skills.push(...retired.map(id => ({ id, label: id, description: 'Previously installed' })));
+  workspace.profiles.Bob.publishedSkillIds = [published.id, ...retired];
+  assert.deepEqual(engine.view(workspace, 'Bob').profile.publishedSkillIds, [published.id]);
+  assert.equal(engine.view(workspace, 'Bob').profile.skills.length, workspace.profiles.Bob.skills.length - retired.length);
   const input = { type: 'capability_inquiry', mode: 'native', command: 'OWNER-ONLY: What can Bob help with?',
     origin: { kind: 'agent', role: 'Alice', requestId: 'capability-question' } };
   const state = await engine.start(workspaceId, input);
@@ -192,6 +196,8 @@ test('capability inquiry sends one bounded request, publishes only configured de
   }
   assert(!JSON.stringify(transfers).includes('OWNER-ONLY'));
   assert(!JSON.stringify(transfers).includes(hidden.id));
+  assert(retired.every(id => !JSON.stringify(transfers).includes(id)));
+  assert(retired.every(id => workspace.profiles.Bob.publishedSkillIds.includes(id)));
   assert.equal(engine.view(workspace, 'Alice').activity.filter(event => event.kind === 'result').length, 1);
   assert.equal(engine.view(workspace, 'Bob').activity.filter(event => event.kind === 'result').length, 0);
   assert.equal((await engine.start(workspaceId, input)).tasks[0].id, task.id);

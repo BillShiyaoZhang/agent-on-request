@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { describeActivity, describeAgentState, workspaceInventory } from '../public/research-conversation.js';
-import { agentPanel, strings, timeline } from '../public/experience-view.js';
+import { agentPanel, sharedFacilities, skillFacilities, strings, timeline } from '../public/experience-view.js';
 import { researchConference, researchProfile, researchWorkspaceManifest } from '../src/research-profiles.mjs';
 import { ResearchEngine } from '../src/research-engine.mjs';
 import { researchAudienceState } from '../src/research-audience.mjs';
@@ -18,6 +18,92 @@ const request = overrides => ({ id: 'request-current', status: 'pending', intent
   fields: ['summary'], ...overrides }, revision: 1 });
 const pendingEvent = event({ kind: 'approval', name: 'authorization_request', direction: 'outgoing',
   from: 'Alice', to: 'owner:Alice', status: 'pending', requestId: 'request-current', details: request() });
+
+test('the skills tab counts each rendered skill once, and tool counts stay separate', () => {
+  const skills = researchProfile('Alice').skills.map(skill => ({ ...skill, enabled: skill.id !== 'semantic-review' }));
+  const alice = { role: 'Alice', skills, capabilities: ['peer.send', 'authorization.check'], hermes: {
+    skills: [...skills.map(({ id }) => ({ name: id })), { name: 'agent-collaboration' }, { name: 'workspace-evidence' }],
+    toolsets: [{ name: 'agent-collaboration' }]
+  } };
+  const render = (agent, lang, replay = false) => agentPanel(agent, { owner: 'Alice', agents: { Alice: agent } },
+    { tabs: { Alice: 'skills' }, replay }, strings(lang));
+  const skillRows = html => html.match(/data-details="skill:Alice:[^"]+"/g) ?? [];
+  for (const lang of ['zh', 'en']) {
+    const html = render(alice, lang);
+    const rows = skillRows(html);
+    assert.equal(rows.length, 10);
+    assert.equal(new Set(rows).size, 10);
+    assert.match(html, /data-tab="skills"[^>]*>[^<]+ <small>10<\/small>/);
+    assert.match(html, /data-details="skill:Alice:agent-collaboration"/);
+    assert.match(html, /data-details="skill:Alice:workspace-evidence"/);
+    assert.match(html, /已停用|Disabled/);
+    assert.match(html, /find-overlap/);
+    assert.match(html, /(?:Hermes 对话工具组|Hermes chat toolsets)<\/strong><span>1 /);
+    assert.match(html, /(?:技能引用的工具|Tools referenced by skills)<\/strong><span>2 /);
+    assert.doesNotMatch(html, /Hermes 日常能力|General Hermes capabilities/);
+  }
+  const { hermes, ...offline } = alice;
+  for (const html of [render(offline, 'en'), render(alice, 'en', true)]) {
+    assert.equal(skillRows(html).length, 8);
+    assert.match(html, /data-tab="skills"[^>]*>Skills <small>8<\/small>/);
+    assert.doesNotMatch(html, /data-details="hermes:Alice"/);
+  }
+});
+
+test('shared facilities list common skills, toolsets, and references once while retaining role details', () => {
+  const profiles = {
+    Alice: { module: 'alice:time', toolsetDescription: 'Alice bridge', reference: 'alice.search' },
+    Bob: { module: 'bob:time', toolsetDescription: 'Bob bridge', reference: 'bob.search' },
+  };
+  const agents = Object.fromEntries(Object.entries(profiles).map(([role, definition]) => [role, {
+    role,
+    skills: [{ id: 'coordinate-calendar', modules: [definition.module] }, { id: `${role}-only` },
+      { id: 'optional', enabled: role === 'Alice' }],
+    capabilities: ['peer.send', definition.reference],
+    hermes: {
+      skills: [{ name: 'coordinate-calendar' }, { name: 'workspace-evidence' }],
+      toolsets: [{ name: 'collaboration-bridge', description: definition.toolsetDescription },
+        { name: 'local-service', configured: role === 'Bob' }],
+    },
+  }]));
+  const state = { owner: 'Bob', agents };
+  const facilities = skillFacilities(state, false);
+  const settings = { facilities, tabs: { Alice: 'skills', Bob: 'skills' } };
+  for (const lang of ['zh', 'en']) {
+    const i18n = strings(lang);
+    const shared = sharedFacilities(facilities, i18n);
+    assert.match(shared, /<h2[^>]*>(?:共享设施|Shared facilities)<\/h2>\s*<small>2 (?:项技能|skills)<\/small>/);
+    assert.deepEqual(shared.match(/data-details="skill:shared:[^"]+"/g), [
+      'data-details="skill:shared:coordinate-calendar"', 'data-details="skill:shared:workspace-evidence"',
+    ]);
+    assert.match(shared, /<strong>Alice<\/strong>[\s\S]*alice:time[\s\S]*<strong>Bob<\/strong>[\s\S]*bob:time/);
+    assert.match(shared, /Hermes (?:对话工具组|chat toolsets)<\/strong><span>1 (?:组|group)<\/span>/);
+    assert.match(shared, /Alice bridge[\s\S]*Bob bridge/);
+    assert.match(shared, /(?:技能引用的工具|Tools referenced by skills)<\/strong><span>1 (?:项|tool)<\/span>/);
+    assert.equal((shared.match(/peer\.send/g) ?? []).length, 1);
+    assert.doesNotMatch(shared, /local-service|optional|alice\.search|bob\.search/);
+    for (const role of Object.keys(profiles)) {
+      const html = agentPanel(agents[role], state, settings, i18n);
+      assert.match(html, new RegExp(`data-tab="skills"[^>]*title="2 (?:项 ${role} 专属技能|${role} role-specific skills)"[^>]*>[^<]+ <small>2<\\/small>`));
+      assert.deepEqual(html.match(/data-details="skill:[^"]+"/g), [
+        `data-details="skill:${role}:${role}-only"`, `data-details="skill:${role}:optional"`,
+      ]);
+      assert.match(html, /href="#shared-facilities"/);
+      assert.match(html, /local-service/);
+      assert.doesNotMatch(html, /collaboration-bridge|peer\.send/);
+    }
+  }
+
+  const replay = skillFacilities(state, true);
+  assert.deepEqual(replay.shared.skills.map(pair => pair.Alice.id), ['coordinate-calendar']);
+  assert.equal(replay.shared.toolsets.length, 0);
+  assert.equal(replay.shared.capabilities.length, 1);
+  const { hermes, ...visibleAlice } = agents.Alice;
+  const missingInventory = skillFacilities({ ...state, agents: { ...agents, Alice: visibleAlice } }, false);
+  assert.deepEqual(missingInventory.shared.skills.map(pair => pair.Alice.id), ['coordinate-calendar']);
+  assert.equal(missingInventory.shared.toolsets.length, 0);
+  assert.equal(sharedFacilities(skillFacilities({ agents: { Bob: agents.Bob } }, false), strings('en')), '');
+});
 
 test('ontology and capability exchanges summarize only actual received definitions and skills', () => {
   const ontology = { owner: 'Alice', version: '2.0.0', modules: [{ name: '研究问题', concepts: [] }, { name: '语义模型', concepts: [] }] };

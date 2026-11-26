@@ -36,11 +36,18 @@ async function harness(t, execute) {
 
 test('both native roles invoke scoped tools and scheduling completes from their actual received availability', async t => {
   const assignments = [];
-  const { engine, created, calls } = await harness(t, async ({ role, assignment, call, engine }) => {
+  const { engine, created, calls } = await harness(t, async ({ role, assignment, call, engine, instructions }) => {
     assignments.push(assignment);
     await assert.rejects(engine.agentTool(agentTokens[role], { assignmentId: `${assignment.assignmentId}-stale`, name: 'task_status', arguments: {} }),
       { code: 'RESEARCH_STALE_RUN' });
-    await call('task_status');
+    const context = await call('task_status');
+    assert.match(instructions, /workspace skill with research_skill_view: coordinate-calendar/);
+    assert.deepEqual(context.skillActions.map(({ skillId, actionId, context }) => ({ skillId, actionId, context })),
+      [{ skillId: 'coordinate-calendar', actionId: 'find-overlap', context: 'schedule' }]);
+    await assert.rejects(call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap', input: { slots: {} } }),
+      { code: 'RESEARCH_SKILL_INPUT' });
+    await assert.rejects(call('skill_action', { skill: 'coordinate-calendar', action: 'read-week' }), { code: 'RESEARCH_SKILL_SCOPE' });
+    assert.equal((await call('skill_action', { skill: 'coordinate-calendar', action: 'find-overlap' })).status, 'waiting_evidence');
     await call('ontology_describe');
     await call('knowledge_search', { type: 'ResearchQuestion' });
     const authorization = await call('authorization_check', { action: 'peer.send', resourceId: 'availability' });
@@ -56,6 +63,9 @@ test('both native roles invoke scoped tools and scheduling completes from their 
   assert.equal(workspace.messages.filter(message => message.taskId === task.id).length, 2);
   assert.equal(task.result.receipts.length, 2);
   assert(task.result.receipts.every(id => workspace.messages.some(message => message.id === id && message.receipt.status === 'received')));
+  assert(workspace.activity.some(event => event.taskId === task.id && event.name === 'skill_action' && event.status === 'completed'
+    && event.details?.result?.result?.meeting?.time === task.result.meeting.time
+    && event.details.result.receipts.every(id => task.result.receipts.includes(id))));
   for (const assignment of assignments) {
     await assert.rejects(engine.agentTool(agentTokens[assignment.role], { assignmentId: assignment.assignmentId, name: 'task_status' }),
       { code: 'RESEARCH_ASSIGNMENT' });

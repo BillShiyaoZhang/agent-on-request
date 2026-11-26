@@ -4,3 +4,4 @@
 !docker/explorer/**
 !docker/hermes/
 !docker/hermes/healthcheck.py
+!docker/hermes/demo_skill_scope.py

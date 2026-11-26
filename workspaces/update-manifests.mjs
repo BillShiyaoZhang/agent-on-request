@@ -19,7 +19,8 @@ for (const name of names.length ? [...new Set(names)] : ['alice', 'bob']) {
       if (entry.isSymbolicLink()) throw new Error(`Seed workspaces must not contain symbolic links: ${file}`);
       if (entry.isDirectory()) collect(file);
       else if (entry.isFile()) {
-        if (!/\.(json|md)$/.test(file)) throw new Error(`Unexpected runtime file in seed workspace: ${file}`);
+        const skillSource = /^skills\/[a-z][a-z0-9-]{0,63}\/[a-z][a-z0-9-]{0,63}\.js$/.test(file);
+        if (!/\.(json|md)$/.test(file) && !skillSource) throw new Error(`Unexpected runtime file in seed workspace: ${file}`);
         files[file] = { sha256: createHash('sha256').update(readFileSync(path.join(directory, file))).digest('hex'),
           description: manifest.files[file]?.description ?? 'Reviewed workspace seed file.' };
       }

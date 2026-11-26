@@ -51,7 +51,7 @@ docker compose up -d --build --wait
 
 Alice、Bob 使用各自构建的 Hermes 镜像、独立 profile volume 和角色凭据。每个角色镜像只打包本方种子，并将本方 `workspaces/<role>/` 只读挂载到 `/workspace/seed`，按本方 manifest 校验并安装本方 skills；没有对方种子或验收参考映射。
 
-原生模式只启用准确的 `research` toolset 和本方只读 skill 加载。终端、任意浏览器／HTTP、配置写入、技能修改及额外工具集关闭，API 的 `max_turns` 为 24，服务另有每轮工具及每方运行预算。profile 级自动 KG／用户记忆关闭，知识经当前 experience 的工具取回。
+原生模式启用 `research` toolset、本方 skill 读取及 `skill_action`。配套代码来自经过角色 manifest 校验的 `workspaces/<role>/skills/`，输入是当前作用域的已核验证据，输出通过任务结果和历史记录呈现。终端、任意浏览器／HTTP、配置写入、技能修改及额外工具集关闭，API 的 `max_turns` 为 24，服务另有每轮工具及每方运行预算。profile 级自动 KG／用户记忆关闭，知识经当前 experience 的工具取回。
 
 Hermes 每轮使用新 Runs 会话，不选择前一轮的 `session_id`、`previous_response_id` 或共享会话键。需要延续的任务状态和知识由 `task_status`、`knowledge_search` 等取回，不依赖旧对话注入。需要主人决定时持久化 checkpoint 并停止本轮，决定到达后另起一轮。
 

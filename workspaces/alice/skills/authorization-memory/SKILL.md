@@ -1,7 +1,7 @@
 ---
 name: authorization-memory
 description: Explain the owner's current permissions with a sourced private brief, propose future rules for confirmation, and check authority before an external effect.
-version: 2.0.1
+version: 2.1.0
 metadata:
   hermes:
     category: research
@@ -12,6 +12,8 @@ metadata:
 ## When to use
 
 Answer the owner's questions about current permissions, prepare a future-rule proposal, or check a concrete disclosure or reservation before execution.
+
+When `agent-collaboration` or a domain skill proposes sharing, use the authorization service to check the exact action and resource. For outbound information, identify the recipient, the selected version and fields, and the task purpose. Allow the controller to bind that scope to the current workspace and owner.
 
 ## Ontology and contract
 
@@ -41,6 +43,8 @@ For an authenticated owner's instruction about future permissions, call authoriz
 Before an actual outgoing disclosure or reservation requested by the owner, retrieve current authorization and call authorization_check for the exact action that execution will use, even if a remembered or KG-projected rule appears to allow it. An earlier explanatory check does not replace this execution-time check.
 
 If the exact operation needs a one-shot decision, call authorization_request for that unchanged action, content version, fields and recipient, then checkpoint and yield. Resume from task_status after the owner decides; use approvedIntent.fields exactly when narrowed. Do not repeat an unchanged denied request or treat an expired, revoked, consumed or different-task grant as active.
+
+Send an approved disclosure with `peer_send`, following `agent-collaboration`. Use `receipt_inspect` to report what was delivered. If approval is refused or revoked, keep that payload local and checkpoint the remaining outcome with its limits.
 
 ## Verification
 

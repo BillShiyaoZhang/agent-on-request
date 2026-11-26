@@ -106,7 +106,7 @@ export async function createDemoServer(options = {}) {
     if (options.researchChatNative) {
       const { createResearchChat } = await import('./research-chat.mjs');
       researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false,
-        nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? { collaborate: admitChatCollaboration } : {}) });
+        nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? { collaborate: admitChatCollaboration, runSkillAction: ownerSkillAction } : {}) });
       await researchChat.init();
     }
   } catch (error) { await Promise.allSettled([engine.close(), collaboration.close(), researchChat?.close()]); throw error; }
@@ -119,6 +119,14 @@ export async function createDemoServer(options = {}) {
   let modelUpdates = Promise.resolve();
   let replays;
   const probes = new Set();
+
+  function ownerSkillAction({ workspaceId, role }, { skill, action }) {
+    const workspace = collaboration.get(workspaceId);
+    requireThat(!workspace.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
+    const { entries } = collaboration.skillActions[role].run(skill, action, { calendar: workspace.profiles[role].calendar }, 'owner_calendar');
+    requireThat(Array.isArray(entries), 'CHAT_SKILL_RESULT', 'The workspace skill returned an invalid calendar.', 503);
+    return { owner: role, source: 'demo_workspace_calendar', timeZone: 'Asia/Shanghai', recurrence: 'weekly', entries };
+  }
 
   async function admitChatCollaboration({ workspaceId, role, turn }, args, tool) {
     const { outcome, objective, recipient, durationMinutes, timeWindow } = args;
@@ -208,7 +216,7 @@ export async function createDemoServer(options = {}) {
         if (section === 'audience' && !recordId && req.method === 'GET') {
           requireThat(w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
           const peer = role === 'Alice' ? 'Bob' : 'Alice';
-          const peerState = { profile: w.profiles[peer], seedManifest: w.seedManifests?.[peer], authorizations: collaboration.ledger(w, peer).list() };
+          const peerState = { profile: collaboration.activeProfile(w, peer), seedManifest: w.seedManifests?.[peer], authorizations: collaboration.ledger(w, peer).list() };
           const state = researchAudienceState(collaboration.view(w, role), peerState, { endedAt: w.endedAt });
           if (researchChat?.inventory) {
             await Promise.all(Object.keys(state.agents).map(async agentRole => {
@@ -225,7 +233,7 @@ export async function createDemoServer(options = {}) {
           const input = await body(req);
           requireThat(!w.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
           const received = w.messages.filter(message => message.to === role && message.receipt?.status === 'received');
-          return json(res, await researchChat.send(w.id, role, input, { scope: { profile: w.profiles[role], received } }), 202);
+          return json(res, await researchChat.send(w.id, role, input, { scope: { profile: collaboration.activeProfile(w, role), received } }), 202);
         }
         if (section === 'commands' && !recordId && req.method === 'POST') {
           requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Send shared collaboration commands to Alice.', 403);

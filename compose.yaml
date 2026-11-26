@@ -1,11 +1,13 @@
 name: agent-on-request-hermes-demo
 
+x-kg-context: &kg-context
+  kg_source: ${KG_PLUGIN_SOURCE:-https://github.com/BillShiyaoZhang/hermes-kg-plugin.git#45de0b4ec53ea17571407c466b573c300bdbd271}
+
 x-hermes: &hermes
   build: &hermes-build
     context: .
     dockerfile: docker/hermes/Dockerfile
-    additional_contexts:
-      kg_source: ${KG_PLUGIN_SOURCE:-../hermes-kg-plugin}
+    additional_contexts: *kg-context
   restart: unless-stopped
   security_opt:
     - no-new-privileges:true
@@ -104,8 +106,7 @@ services:
     build:
       context: .
       dockerfile: docker/kg/Dockerfile
-      additional_contexts:
-        kg_source: ${KG_PLUGIN_SOURCE:-../hermes-kg-plugin}
+      additional_contexts: *kg-context
     user: "10000:10000"
     restart: unless-stopped
     network_mode: service:hermes-alice
@@ -134,8 +135,7 @@ services:
     build:
       context: .
       dockerfile: docker/kg/Dockerfile
-      additional_contexts:
-        kg_source: ${KG_PLUGIN_SOURCE:-../hermes-kg-plugin}
+      additional_contexts: *kg-context
     user: "10000:10000"
     restart: unless-stopped
     network_mode: service:hermes-bob

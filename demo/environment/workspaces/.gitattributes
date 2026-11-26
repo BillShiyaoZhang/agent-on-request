@@ -1,0 +1,2 @@
+# Role manifests fingerprint the original bytes of each scenario seed.
+*.json text eol=lf

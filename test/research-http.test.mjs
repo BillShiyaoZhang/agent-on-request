@@ -46,6 +46,17 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   assert.equal((await call(callback, keys.Bob, payload)).data.error.code, 'CHAT_AGENT_SCOPE');
   assert.equal((await call(callback, keys.Alice, payload)).data.error.code, 'CHAT_RUN_NOT_READY');
   run.onAdmitted(payload.runId);
+  const calendar = { ...payload, name: 'skill_action', arguments: { skill: 'coordinate-calendar', action: 'read-calendar' } };
+  assert.equal((await call(callback, keys.Bob, calendar)).data.error.code, 'CHAT_AGENT_SCOPE');
+  assert.equal((await call(callback, keys.Alice, { ...calendar, arguments: { ...calendar.arguments, owner: 'Bob' } })).status, 422);
+  assert.equal((await call(callback, keys.Alice, { ...calendar, arguments: { ...calendar.arguments, action: 'find-overlap' } })).status, 403);
+  const localCalendar = await call(callback, keys.Alice, calendar);
+  assert.equal(localCalendar.status, 200);
+  assert.equal(localCalendar.data.owner, 'Alice');
+  assert.equal(localCalendar.data.source, 'demo_workspace_calendar');
+  assert.deepEqual(localCalendar.data.entries, app.collaboration.get(owner.workspaceId).profiles.Alice.calendar
+    .map(({ day, time, status }) => ({ day, time, status })));
+  assert.equal(app.collaboration.get(owner.workspaceId).tasks.length, 0);
   assert.equal((await call(callback, keys.Alice, { ...payload, runId: 'run_stale' })).data.error.code, 'CHAT_AGENT_SCOPE');
   assert.equal((await call(callback, keys.Alice, { ...payload, arguments: { ...payload.arguments, sender: 'Bob' } })).status, 422);
   const admitted = await call(callback, keys.Alice, payload);
@@ -156,7 +167,7 @@ test('research HTTP separates owner authority, operator access, peer knowledge a
   assert.equal(catalog.status, 200);
   assert.deepEqual(catalog.data.tasks, ['schedule', 'select_presentation', 'prepare_discussion']);
   assert.equal(catalog.data.profiles.Alice.ontology.version, '2.0.0');
-  assert.equal(catalog.data.profiles.Bob.skillCount, 10);
+  assert.equal(catalog.data.profiles.Bob.skillCount, 8);
   assert.equal(catalog.data.profiles.Alice.ontology.modules, undefined);
   assert.equal(catalog.data.profiles.Bob.ontology.modules, undefined);
   assert.ok(!JSON.stringify(catalog.data).includes('bob:Finding'));

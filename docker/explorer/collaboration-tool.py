@@ -3,6 +3,7 @@
 from datetime import date
 import json
 import os
+from pathlib import Path
 import re
 from time import sleep
 from urllib.error import HTTPError, URLError
@@ -12,6 +13,9 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 TOOL_NAME = "collaboration_request"
 INQUIRY_NAME = "peer_inquiry"
+ACTION_NAME = "skill_action"
+SKILLS_NAME = "workspace_skills"
+SKILL_VIEW_NAME = "workspace_skill_view"
 TOOLSET = "agent-collaboration"
 CALLBACK_PATH = "/api/research/chat-agent-tools"
 OUTCOMES = ("shared_time", "shared_presentation", "discussion_plan", "discussion_booking")
@@ -31,6 +35,10 @@ DESCRIPTION = (
 INQUIRY_DESCRIPTION = (
     "Ask what the paired assistant can do, offer, or help with. Send a capabilities-only inquiry and finish when the peer replies. "
     "The verified answer appears in the owner's conversation."
+)
+ACTION_DESCRIPTION = (
+    "Run a reviewed local workspace skill action. Use coordinate-calendar / read-calendar to read your owner's simulated weekly calendar. "
+    "Supply only the skill and action names. The service supplies this role's data."
 )
 
 
@@ -57,6 +65,10 @@ INQUIRY_PARAMETERS = _object({
     "recipient": {"type": "string", "enum": list(ROLES)},
     "topic": {"type": "string", "enum": ["capabilities"]},
 }, ["recipient", "topic"])
+NO_ARGUMENTS = _object({}, [])
+SKILL_VIEW_PARAMETERS = _object({"name": {"type": "string"}}, ["name"])
+ACTION_PARAMETERS = _object({key: {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,79}$"}
+                             for key in ("skill", "action")}, ["skill", "action"])
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -71,6 +83,11 @@ def _valid_date(value):
 
 
 def _arguments(name, args):
+    if name == ACTION_NAME:
+        if (not isinstance(args, dict) or args.keys() != {"skill", "action"}
+                or not all(isinstance(value, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,79}", value) for value in args.values())):
+            raise ValueError("Choose a reviewed workspace skill action")
+        return args
     schema = INQUIRY_PARAMETERS if name == INQUIRY_NAME else PARAMETERS
     if not isinstance(args, dict) or not args.keys() <= schema["properties"].keys():
         raise ValueError("Unknown collaboration fields")
@@ -180,7 +197,7 @@ def _call(name, args):
     try:
         arguments = _arguments(name, args)
         origin, role, key = _configuration()
-        if arguments["recipient"] == role:
+        if arguments.get("recipient") == role:
             raise ValueError("The sender and recipient must differ")
         # Both IDs originate in the Hermes gateway's tool-worker context.
         # The model supplies only the validated object above.
@@ -205,6 +222,50 @@ def _inquire(args, **_context):
     return _call(INQUIRY_NAME, args)
 
 
+def _action(args, **_context):
+    return _call(ACTION_NAME, args)
+
+
+def _allowed_skill_names():
+    from demo_skill_scope import manifest_skill_names
+
+    manifest = json.loads(Path("/workspace/seed/manifest.json").read_text(encoding="utf-8"))
+    role = os.environ.get("DEMO_HERMES_ROLE")
+    if role not in ROLES or manifest.get("role") != role:
+        raise ValueError("Skill catalog must match the demo's role")
+    return manifest_skill_names(manifest["files"])
+
+
+def _skills(args, **_context):
+    from tools.skills_tool import find_all_skills, sort_skills
+
+    try:
+        if not isinstance(args, dict) or args:
+            raise ValueError("List the current role's skills")
+        allowed = _allowed_skill_names()
+        skills = [skill for skill in find_all_skills() if skill["name"] in allowed]
+        return json.dumps({"skills": sort_skills(skills)}, ensure_ascii=False)
+    except (OSError, KeyError, TypeError, ValueError):
+        return json.dumps(_error("DEMO_SKILL_SCOPE", "The current role's demo skill catalog is unavailable."))
+
+
+def _skill_view(args, **_context):
+    from tools.skills_tool import skill_view
+
+    try:
+        if not isinstance(args, dict) or args.keys() != {"name"} or args["name"] not in _allowed_skill_names():
+            raise ValueError("Choose an installed demo skill")
+        return skill_view(name=args["name"])
+    except (OSError, KeyError, TypeError, ValueError):
+        return json.dumps(_error("DEMO_SKILL_SCOPE", "Choose a skill from workspace_skills for this role."))
+
+
+def _pre_tool_call(tool_name="", **_context):
+    if tool_name in {TOOL_NAME, INQUIRY_NAME, ACTION_NAME, SKILLS_NAME, SKILL_VIEW_NAME}:
+        return None
+    return {"action": "block", "message": "Use the local workspace and collaboration tools in this demo."}
+
+
 def register(ctx):
     ctx.register_tool(name=TOOL_NAME, toolset=TOOLSET, schema={
         "name": TOOL_NAME, "description": DESCRIPTION, "parameters": PARAMETERS,
@@ -212,3 +273,14 @@ def register(ctx):
     ctx.register_tool(name=INQUIRY_NAME, toolset=TOOLSET, schema={
         "name": INQUIRY_NAME, "description": INQUIRY_DESCRIPTION, "parameters": INQUIRY_PARAMETERS,
     }, handler=_inquire, description=INQUIRY_DESCRIPTION)
+    ctx.register_tool(name=ACTION_NAME, toolset=TOOLSET, schema={
+        "name": ACTION_NAME, "description": ACTION_DESCRIPTION, "parameters": ACTION_PARAMETERS,
+    }, handler=_action, description=ACTION_DESCRIPTION)
+    for name, description, parameters, handler in (
+        (SKILLS_NAME, "List the current role's installed, enabled demo skills.", NO_ARGUMENTS, _skills),
+        (SKILL_VIEW_NAME, "Read a demo skill from workspace_skills by name.", SKILL_VIEW_PARAMETERS, _skill_view),
+    ):
+        ctx.register_tool(name=name, toolset=TOOLSET, schema={
+            "name": name, "description": description, "parameters": parameters,
+        }, handler=handler, description=description)
+    ctx.register_hook("pre_tool_call", _pre_tool_call)

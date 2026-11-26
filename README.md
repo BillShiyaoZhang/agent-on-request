@@ -27,7 +27,7 @@ demo/acceptance/              # 仅供测试的参考资料，不安装进 agent
 
 ## 运行
 
-在项目根目录的 `.env` 填好 `MINIMAX_CN_API_KEY`，将 KG-plugin 源码放在旁边的 `../hermes-kg-plugin`（或设置 `KG_PLUGIN_SOURCE`），运行 `docker compose up -d --build --wait` 即可启动双 Hermes、真实 KG-plugin 与 Neo4j。观众打开[演示首页](http://127.0.0.1:4327/)，操作员打开[控制台](http://127.0.0.1:4327/console)。控制台提供双方原生 KG 工作台（默认端口 8765、8766）和 Hermes 管理面板（9119、9121）的入口。初始数据和技能修改从下一轮读取，本轮快照、已确认回执和结果保存在同一份真实 KG 中。KG 业务持久化独立于可选研究记录。[Docker 启动与管理](docs/hermes-docker-demo.md)
+在项目根目录的 `.env` 填好 `MINIMAX_CN_API_KEY`，运行 `docker compose up -d --build --wait` 即可启动双 Hermes、真实 KG-plugin 与 Neo4j。Compose 构建时获取固定版本的 KG-plugin；开发时可设置 `KG_PLUGIN_SOURCE` 使用本地检出。换电脑后使用同一 Git 版本即可载入双方相同的初始 workspace。观众从演示首页进入，操作员从控制台打开双方原生 KG 工作台和 Hermes 管理面板。[演示首页](http://127.0.0.1:4327/) · [控制台](http://127.0.0.1:4327/console) · [Docker 启动与管理](docs/hermes-docker-demo.md)
 
 双 Hermes 演示使用 `npm run demo:hermes`。Windows 启动器加 `-Hermes` 参数即可选择同一模式。先按[双 Hermes 本机直连指南](docs/hermes-direct-demo.md)准备两个独立 profile 和 agent-comm bridge。Live 规划由 Hermes 执行，双方通过 agent-comm 的两个回环端口交换签名消息，字段授权和回执校验由演示控制器执行。这个模式无需协作平台、Web 配对或公网消息服务。
 

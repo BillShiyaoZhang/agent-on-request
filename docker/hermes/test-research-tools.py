@@ -14,6 +14,8 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
+from demo_skill_scope import archive_unscoped_skills, manifest_skill_names
+
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location("research_tools", Path(__file__).with_name("research-tools.py"))
@@ -97,9 +99,11 @@ class ResearchToolsTests(unittest.TestCase):
 
         context = Context()
         plugin.register(context)
-        self.assertEqual(len(context.tools), 21)
+        self.assertEqual(len(context.tools), 22)
         self.assertTrue(all(value["toolset"] == "research" for value in context.tools.values()))
         self.assertIsNone(context.hooks["pre_tool_call"](tool_name="knowledge_search"))
+        self.assertIsNone(context.hooks["pre_tool_call"](tool_name="skill_action"))
+        self.assertEqual(set(context.tools["skill_action"]["schema"]["parameters"]["required"]), {"skill", "action"})
         for tool in ["terminal", "skill_manage", "kg_write", "web_extract", "browser_exec", "write_file"]:
             self.assertEqual(context.hooks["pre_tool_call"](tool_name=tool)["action"], "block")
 
@@ -192,19 +196,34 @@ class ResearchToolsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 namespace["research_workspace_seed"]("Alice")
 
-    def test_existing_hermes_category_description_does_not_break_workspace_reinitialization(self):
-        source = ast.parse(Path(__file__).with_name("configure-profile.py").read_text(encoding="utf-8"))
-        initializer = next(node for node in source.body if isinstance(node, ast.FunctionDef) and node.name == "research_skill_folders")
-        namespace = {}
-        exec(compile(ast.Module(body=[initializer], type_ignores=[]), "configure-profile.py", "exec"), namespace)
-        with temporary_home() as home:
-            root = Path(home)
-            (root / "DESCRIPTION.md").write_text("Hermes generated category description", encoding="utf-8")
-            (root / "research-brief").mkdir()
-            self.assertEqual([p.name for p in namespace["research_skill_folders"](root)], ["research-brief"])
-            (root / "unexpected.txt").write_text("Unexpected content", encoding="utf-8")
-            with self.assertRaises(ValueError):
-                list(namespace["research_skill_folders"](root))
+    def test_scopes_existing_skill_packages_and_preserves_each_unrelated_version(self):
+        with temporary_home() as directory:
+            home = Path(directory)
+            root = home / "skills" / "research"
+            root.mkdir(parents=True)
+            description = root / "DESCRIPTION.md"
+            description.write_text("Hermes generated category description", encoding="utf-8")
+            allowed = manifest_skill_names({"skills/research-brief/SKILL.md": {}, "skills/private/references/SKILL.md": {}})
+            retained = root / "research-brief" / "SKILL.md"
+            unrelated = root / "grounded-citations" / "SKILL.md"
+            calendar = root.parent / "productivity" / "google-workspace" / "SKILL.md"
+            for path in [retained, unrelated, calendar]:
+                path.parent.mkdir(parents=True)
+                path.write_text("installed", encoding="utf-8")
+            owner = Mock(pw_uid=os.getuid(), pw_gid=os.getgid())
+            archive_unscoped_skills(home, allowed, owner)
+            archived = home / "demo-inactive-skills"
+            self.assertEqual(list(root.glob("*/SKILL.md")), [retained])
+            self.assertTrue(description.is_file())
+            self.assertFalse(calendar.exists())
+            self.assertEqual(len(list(archived.glob("*/productivity/google-workspace/SKILL.md"))), 1)
+            archive_unscoped_skills(home, allowed, owner)
+            self.assertEqual(len(list(archived.iterdir())), 1)
+            unrelated.parent.mkdir()
+            unrelated.write_text("edited", encoding="utf-8")
+            archive_unscoped_skills(home, allowed, owner)
+            self.assertEqual({p.read_text(encoding="utf-8") for p in archived.glob("*/research/grounded-citations/SKILL.md")},
+                             {"installed", "edited"})
 
     def test_collaboration_schema_requires_agent_authored_mappings_and_explicit_peer_review(self):
         proposal = plugin.SCHEMAS["alignment_propose"][1]

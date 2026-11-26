@@ -183,6 +183,13 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .lens-copy { margin-bottom: .45rem; font-size: .91rem; }
 .lens-context { margin-block: .5rem .65rem; }
 .lens-context strong { color: var(--role-ink); margin-right: .45rem; }
+.shared-facilities-link { font-size: .8rem; }
+.shared-facilities { --role-ink: var(--teal); margin-top: 1rem; padding: 1.05rem 1.15rem 1.25rem; border-radius: 1.1rem; background: var(--paper-light); scroll-margin-top: 1rem; }
+.shared-facilities h2 { font: 700 1.32rem/1.25 var(--serif); }
+.shared-facilities .capability-tags span { background: var(--sage-soft); }
+.shared-facility-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: .6rem 1rem; margin-block: .3rem; }
+.shared-facility-details > div { border-left: 1px solid var(--rule); padding-left: .7rem; }
+.shared-facility-details strong { display: block; color: var(--teal); margin-bottom: .24rem; }
 .attention { color: var(--amber); }
 .graph-search { width: min(100%, 270px); background: var(--paper-light); font-size: .82rem; border: 1px solid #45524350; border-radius: .5rem; padding: .35rem .57rem; margin-bottom: .14rem; }
 .graph-board { position: relative; isolation: isolate; min-height: 215px; }

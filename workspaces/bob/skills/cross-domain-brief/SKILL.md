@@ -1,7 +1,7 @@
 ---
 name: cross-domain-brief
 description: Translate HCI research into partner-facing questions and design suggestions without equating unrelated domain terms.
-version: 2.0.0
+version: 2.1.0
 metadata:
   hermes:
     category: research
@@ -29,6 +29,12 @@ Use knowledge_record when the owner asks to maintain research memory: submit typ
 2. Use ontology_describe to explain local meanings to the collaborator. Do not equate mental-model Alignment with ontology-term correspondence.
 3. Prepare a partner-facing brief and discussion questions using artifact_prepare, retaining the HCI use context, evidence and limitations.
 4. Call authorization_check/request for private notes or new outgoing excerpts. Continue with public or approved content if the owner narrows or refuses disclosure.
+
+## Shape a discussion agenda
+
+In a joint discussion task, begin with the audience, HCI questions and source limitations recorded in `task_status`. Work from public or received approved material. Use `artifact_prepare` with `kind: "agenda"`, plain text fields, and actual received message or receipt IDs in `sourceRefs`. Keep Alice's underlying claims and your design suggestions distinguishable. For agenda delivery, use the current approved fields and refer to the actual receipt through `agent-collaboration`.
+
+`skill_action({skill: "cross-domain-brief", action: "review-agenda"})` tests whether your agenda is grounded and whether approved fields of the current version have arrived. If a venue booking is in scope, use `reserve-resource` to identify your role and the exact booking approval. An ordinary shared agenda can conclude on its own delivery receipt.
 
 ## Verification
 

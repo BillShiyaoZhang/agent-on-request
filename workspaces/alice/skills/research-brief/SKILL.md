@@ -1,7 +1,7 @@
 ---
 name: research-brief
 description: Prepare a concise account of research questions, methods, evidence and limitations from explicit source versions.
-version: 2.0.0
+version: 2.1.0
 metadata:
   hermes:
     category: research
@@ -29,6 +29,12 @@ Use knowledge_record when the owner asks to maintain research memory: submit typ
 2. Use artifact_prepare to distinguish the question, method, measured results and limitations; retain the exact source version for every excerpt.
 3. Keep unpublished numbers and internal notes visible in the local draft rather than silently treating them as public.
 4. Call authorization_check/request before any intended disclosure. A brief may be narrowed to a method summary without its results.
+
+## Prepare a joint discussion agenda
+
+Read `task_status` to identify the discussion scope and the peer evidence actually delivered through `agent-collaboration`. Exchange only the useful approved material. Save a sourced `artifact_prepare` draft with `kind: "agenda"`, meaningful text fields, and `sourceRefs` containing actual received message or receipt IDs. Use `authorization-memory` to request any needed disclosure approval, then send only the approved agenda fields under the current scope when sharing is part of the task.
+
+Use `skill_action({skill: "research-brief", action: "review-agenda"})` to check whether your agenda is sourced or its current version has been delivered. If the authority or evidence is incomplete, report its actual state. Use `reserve-resource` only when `task_status` includes an authorized reservation scope and designated organizer.
 
 ## Verification
 

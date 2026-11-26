@@ -2,8 +2,7 @@ FROM nousresearch/hermes-agent:v0.22.7
 
 COPY docker/explorer/configure-profile.py /opt/hermes/configure-explorer-profile.py
 COPY docker/hermes/healthcheck.py /opt/hermes/demo-healthcheck.py
-COPY docker/explorer/alice/ /opt/demo-explorer/alice/
-COPY docker/explorer/bob/ /opt/demo-explorer/bob/
+COPY docker/hermes/demo_skill_scope.py /opt/hermes/demo_skill_scope.py
 COPY docker/explorer/collaboration-tool.py /opt/demo-explorer/collaboration-tool.py
 COPY docker/explorer/bind-collaboration-turn.py /opt/demo-explorer/bind-collaboration-turn.py
 # The pinned gateway handler supplies a keyword absent from its skills catalog.
@@ -16,6 +15,7 @@ ENV API_SERVER_ENABLED=true \
     API_SERVER_PORT=8642 \
     HERMES_DASHBOARD=0 \
     HERMES_BUNDLED_PLUGINS=/opt/hermes/demo-empty-bundled-plugins \
+    HERMES_BUNDLED_SKILLS=/opt/hermes/demo-empty-bundled-plugins \
     HERMES_DISABLE_LAZY_INSTALLS=1 \
     NO_PROXY=127.0.0.1,localhost \
     no_proxy=127.0.0.1,localhost

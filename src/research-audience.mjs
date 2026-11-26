@@ -69,8 +69,9 @@ function graph(profile, seed, messages, role, owned) {
 }
 
 function skillCatalog(skills) {
-  return (skills ?? []).map(({ id, label, description, modules, inputTypes, outputTypes, tools, sideEffects, enabled, origin }) =>
-    ({ id, label, description, modules, inputTypes, outputTypes, tools, sideEffects, enabled, origin }));
+  return (skills ?? []).map(({ id, label, description, modules, inputTypes, outputTypes, tools, sideEffects, enabled, origin, actions }) =>
+    ({ id, label, description, modules, inputTypes, outputTypes, tools, sideEffects, enabled, origin,
+      ...(actions?.length ? { actions: actions.map(({ id: actionId, description, context }) => ({ id: actionId, description, context })) } : {}) }));
 }
 
 function authorizationSummary(records = {}) {
@@ -146,7 +147,8 @@ export function researchAudienceState(ownerState, peerState, { seedProfiles, end
     const seed = seedProfiles?.[role] ?? presentationSeed(role, profile, state.seedManifest ?? state.workspace?.manifest);
     const shared = messages.findLast(message => message.from === role && message.resourceId === 'working-ontology');
     const sharedSkills = messages.findLast(message => message.from === role && message.resourceId === 'capabilities');
-    const skills = skillCatalog(owned || seed ? profile.skills : sharedSkills?.payload.skills);
+    const skills = skillCatalog(owned ? profile.skills : seed?.skills ?? sharedSkills?.payload.skills?.filter(skill =>
+      replay || profile.skills?.some(active => active.id === skill.id)));
     const authorization = owned ? state.authorizations : authorizationSummary(state.authorizations);
     const roleActivity = activity.filter(event => event.role === role);
     return [role, { role, field: profile.field, summary: profile.description, ontology: owned ? profile.ontology : seed?.ontology ?? shared?.payload.ontology ?? null,

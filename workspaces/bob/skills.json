@@ -22,72 +22,21 @@
     "sideEffects": [
       "disclose-availability"
     ],
-    "path": "workspaces/bob/skills/coordinate-calendar/SKILL.md"
-  },
-  {
-    "id": "plan-conference",
-    "label": "Plan conference attendance",
-    "description": "Use research questions, topic meanings and individually identified presentations to plan learning.",
-    "modules": [
-      "bob:research"
-    ],
-    "inputTypes": [
-      "bob:ResearchQuestion",
-      "bob:Conference"
-    ],
-    "outputTypes": [
-      "bob:AttendancePlan"
-    ],
-    "tools": [
-      "knowledge.search",
-      "ontology.describe",
-      "alignment.propose",
-      "alignment.accept",
-      "peer.send",
-      "task.status"
-    ],
-    "sideEffects": [
-      "disclose-working-ontology",
-      "disclose-report-selection"
-    ],
-    "path": "workspaces/bob/skills/plan-conference/SKILL.md"
-  },
-  {
-    "id": "prepare-discussion",
-    "label": "Prepare a research discussion",
-    "description": "Prepare a sourced discussion agenda from own knowledge and actual received material, then explicitly deliver approved drafts when peer review is needed.",
-    "modules": [
-      "bob:collaboration",
-      "bob:materials"
-    ],
-    "inputTypes": [
-      "bob:ResearchQuestion",
-      "bob:DocumentVersion"
-    ],
-    "outputTypes": [
-      "bob:DiscussionPlan",
-      "bob:AgendaItem",
-      "bob:DocumentVersion"
-    ],
-    "tools": [
-      "task.status",
-      "knowledge.search",
-      "artifact.prepare",
-      "artifact.revise",
-      "peer.request",
-      "authorization.check",
-      "authorization.request",
-      "peer.send",
-      "receipt.inspect",
-      "task.checkpoint"
-    ],
-    "sideEffects": [
-      "write-local-draft",
-      "request-peer-input",
-      "disclose-material",
-      "request-owner-decision"
-    ],
-    "path": "workspaces/bob/skills/prepare-discussion/SKILL.md"
+    "path": "workspaces/bob/skills/coordinate-calendar/SKILL.md",
+    "actions": [
+      {
+        "id": "read-calendar",
+        "description": "Read the local owner calendar as weekday, time and status.",
+        "file": "read-calendar.js",
+        "context": "owner_calendar"
+      },
+      {
+        "id": "find-overlap",
+        "description": "Find the first shared interval using two received sets of free slots and the current task window.",
+        "file": "find-overlap.js",
+        "context": "schedule"
+      }
+    ]
   },
   {
     "id": "share-materials",
@@ -262,7 +211,15 @@
       "write-local-draft",
       "write-private-knowledge"
     ],
-    "path": "workspaces/bob/skills/synthesize-findings/SKILL.md"
+    "path": "workspaces/bob/skills/synthesize-findings/SKILL.md",
+    "actions": [
+      {
+        "id": "choose-presentation",
+        "description": "Find the first shared presentation after a verified presentation-type alignment.",
+        "file": "choose-presentation.js",
+        "context": "select_presentation"
+      }
+    ]
   },
   {
     "id": "cross-domain-brief",
@@ -293,6 +250,14 @@
       "request-owner-decision",
       "write-private-knowledge"
     ],
-    "path": "workspaces/bob/skills/cross-domain-brief/SKILL.md"
+    "path": "workspaces/bob/skills/cross-domain-brief/SKILL.md",
+    "actions": [
+      {
+        "id": "review-agenda",
+        "description": "Check the current local agenda for verified sources and approved delivered text.",
+        "file": "review-agenda.js",
+        "context": "prepare_discussion"
+      }
+    ]
   }
 ]

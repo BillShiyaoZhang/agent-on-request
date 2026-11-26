@@ -12,6 +12,9 @@ from unittest.mock import Mock, patch
 from types import ModuleType, SimpleNamespace
 from urllib.error import HTTPError
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hermes"))
+
 
 def load(name):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
@@ -104,8 +107,9 @@ class CollaborationToolTests(unittest.TestCase):
     def test_registers_a_tool_with_only_model_owned_fields(self):
         context = Mock()
         tool.register(context)
-        collaboration, inquiry = (entry.kwargs for entry in context.register_tool.call_args_list)
-        for registration in (collaboration, inquiry):
+        registrations = {entry.kwargs["name"]: entry.kwargs for entry in context.register_tool.call_args_list}
+        collaboration, inquiry = (registrations[name] for name in ("collaboration_request", "peer_inquiry"))
+        for registration in registrations.values():
             self.assertEqual(registration["toolset"], "agent-collaboration")
             self.assertEqual(registration["schema"]["name"], registration["name"])
         self.assertEqual(set(collaboration["schema"]["parameters"]["properties"]),
@@ -113,46 +117,90 @@ class CollaborationToolTests(unittest.TestCase):
         self.assertEqual(collaboration["schema"]["parameters"]["required"], ["recipient", "objective"])
         self.assertEqual(inquiry["schema"]["name"], "peer_inquiry")
         self.assertEqual(set(inquiry["schema"]["parameters"]["properties"]), {"recipient", "topic"})
+        self.assertEqual(set(registrations["skill_action"]["schema"]["parameters"]["properties"]), {"skill", "action"})
+        self.assertEqual(set(registrations), {"collaboration_request", "peer_inquiry", "skill_action",
+                                                  "workspace_skills", "workspace_skill_view"})
+        context.register_hook.assert_called_once_with("pre_tool_call", tool._pre_tool_call)
         self.assertEqual(tool._arguments(tool.TOOL_NAME, {"recipient": "Bob", "objective": "Compare experience with two approaches"}),
                          {"recipient": "Bob", "objective": "Compare experience with two approaches"})
 
+    @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
+    @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
+    @patch.object(tool, "_submit", return_value={"owner": "Alice", "entries": []})
+    def test_workspace_skill_action_accepts_only_names_and_the_current_run(self, submit, _turn_identity, _configuration):
+        action = {"skill": "coordinate-calendar", "action": "read-calendar"}
+        self.assertEqual(json.loads(tool._action({**action, "owner": "Bob"}))["error"]["code"], "CHAT_COLLABORATION_INPUT")
+        self.assertEqual(json.loads(tool._action(action))["owner"], "Alice")
+        submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
+            "sessionId": SESSION, "runId": RUN, "name": "skill_action", "arguments": action,
+        })
+
+    @patch.object(tool, "_allowed_skill_names", return_value=frozenset({"coordinate-calendar"}))
+    def test_skill_tools_only_browse_the_role_catalog(self, _names):
+        native = ModuleType("tools.skills_tool")
+        native.find_all_skills = Mock(return_value=[{"name": "google-workspace"}, {"name": "coordinate-calendar"}])
+        native.sort_skills = lambda skills: skills
+        native.skill_view = Mock(return_value='{"name":"coordinate-calendar"}')
+        with patch.dict(sys.modules, {"tools.skills_tool": native}):
+            self.assertEqual(json.loads(tool._skills({})), {"skills": [{"name": "coordinate-calendar"}]})
+            self.assertEqual(json.loads(tool._skill_view({"name": "google-workspace"}))["error"]["code"], "DEMO_SKILL_SCOPE")
+            self.assertEqual(json.loads(tool._skill_view({"name": "coordinate-calendar", "file_path": "script.sh"}))["error"]["code"], "DEMO_SKILL_SCOPE")
+            self.assertEqual(json.loads(tool._skill_view({"name": "coordinate-calendar"}))["name"], "coordinate-calendar")
+        native.skill_view.assert_called_once_with(name="coordinate-calendar")
+        for name in ("skill_manage", "web_search", "terminal", "tool_search", "skill_view", "google_calendar"):
+            self.assertEqual(tool._pre_tool_call(tool_name=name)["action"], "block")
+        self.assertIsNone(tool._pre_tool_call(tool_name="skill_action"))
+
 
 class ExplorerProfileTests(unittest.TestCase):
-    def test_adds_managed_toolset_and_skill_to_existing_profile_once(self):
+    def test_scopes_existing_profile_to_demo_tools_and_skills(self):
         config = {"plugins": {"enabled": ["custom"]}, "platform_toolsets": {"api_server": ["todo", "skills"]},
-                  "model": {"default": "custom-model"}, "skills": {"auto_load": ["workspace-evidence"]}}
+                  "model": {"default": "custom-model"}, "mcp_servers": {"calendar": {}},
+                  "skills": {"auto_load": ["google-workspace"], "external_dirs": ["/external"], "create_dir": "/other",
+                             "trusted_project_dirs": ["/work"], "project_discovery": True, "inline_shell": True,
+                             "disabled": ["semantic-review"]}}
         owner = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
         with tempfile.TemporaryDirectory() as directory, patch.object(profile, "HOME", Path(directory)), \
                 patch.object(profile, "EXPLORER_FILES", Path(__file__).parent):
-            self.assertTrue(profile.configure_collaboration(config, owner))
-            self.assertFalse(profile.configure_collaboration(config, owner))
+            self.assertTrue(profile.configure_explorer_scope(config, ["skills", "todo", "web", "vision"]))
+            self.assertFalse(profile.configure_explorer_scope(config, ["skills", "todo", "web", "vision"]))
+            profile.install_collaboration_plugin(owner)
             self.assertEqual(config["model"]["default"], "custom-model")
-            self.assertEqual(config["platform_toolsets"]["api_server"], ["todo", "skills", "agent-collaboration"])
-            self.assertEqual(config["plugins"]["enabled"], ["custom", "agent-collaboration"])
+            self.assertEqual(config["platform_toolsets"]["api_server"], ["agent-collaboration"])
+            self.assertEqual(config["plugins"]["enabled"], ["agent-collaboration"])
+            self.assertEqual(config["known_builtin_toolsets"]["api_server"], ["skills", "todo", "web", "vision"])
+            self.assertEqual(config["mcp_servers"], {})
+            self.assertEqual(config["tools"]["tool_search"], {"enabled": "off", "defer": []})
             self.assertEqual(config["skills"]["auto_load"], ["workspace-evidence", "agent-collaboration"])
+            self.assertEqual(config["skills"]["disabled"], ["semantic-review"])
+            self.assertFalse(config["skills"]["project_discovery"])
+            self.assertFalse(config["skills"]["inline_shell"])
+            self.assertEqual(config["skills"]["external_dirs"], [])
+            self.assertEqual(config["skills"]["create_dir"], "")
+            self.assertEqual(config["skills"]["trusted_project_dirs"], [])
             self.assertTrue((Path(directory) / "plugins" / "agent-collaboration" / "plugin.yaml").exists())
 
     def test_updates_legacy_evidence_skill_and_preserves_custom_edits(self):
         owner = SimpleNamespace(pw_uid=os.getuid(), pw_gid=os.getgid())
         legacy = b"Previous bundled instructions for the workspace."
-        bundled_files = Path(__file__).parent
-        with tempfile.TemporaryDirectory() as directory, patch.object(profile, "EXPLORER_FILES", bundled_files), \
+        workspaces = Path(__file__).resolve().parents[2] / "workspaces"
+        with tempfile.TemporaryDirectory() as directory, \
                 patch.dict(profile.PREVIOUS_SKILLS, {"workspace-evidence": {hashlib.sha256(legacy).hexdigest()}}):
             home = Path(directory) / "profile"
-            seed = Path(directory) / "seed"
-            seed.mkdir()
-            (seed / "manifest.json").write_text('{"role":"Alice","files":{}}', encoding="utf-8")
+            seed = workspaces / "alice"
             evidence = home / "skills" / "research" / "workspace-evidence" / "SKILL.md"
             evidence.parent.mkdir(parents=True)
             evidence.write_bytes(legacy)
             with patch.object(profile, "HOME", home), patch.object(profile, "SEED", seed):
-                profile.initialize_skills("Alice", owner)
-                self.assertEqual(evidence.read_bytes(), (bundled_files / "alice" / "workspace-evidence.md").read_bytes())
+                manifest = profile.workspace_manifest("Alice")
+                profile.initialize_skills(owner, manifest)
+                self.assertEqual(evidence.read_bytes(), (seed / "skills/workspace-evidence/SKILL.md").read_bytes())
                 collaboration = evidence.parent.parent / "agent-collaboration" / "SKILL.md"
-                self.assertEqual(collaboration.read_bytes(), (bundled_files / "alice" / "agent-collaboration.md").read_bytes())
-                self.assertNotEqual(collaboration.read_bytes(), (bundled_files / "bob" / "agent-collaboration.md").read_bytes())
+                self.assertEqual(collaboration.read_bytes(), (seed / "skills/agent-collaboration/SKILL.md").read_bytes())
+                self.assertNotEqual(collaboration.read_bytes(), (workspaces / "bob/skills/agent-collaboration/SKILL.md").read_bytes())
+                self.assertTrue((evidence.parent.parent / "coordinate-calendar/read-calendar.js").is_file())
                 evidence.write_bytes(b"Custom instructions")
-                profile.initialize_skills("Alice", owner)
+                profile.initialize_skills(owner, manifest)
                 self.assertEqual(evidence.read_bytes(), b"Custom instructions")
 
 

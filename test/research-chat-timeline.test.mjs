@@ -47,8 +47,10 @@ test('real scheduling produces separate role-relative conversations with actual 
     assert.ok(positions.every((position, index) => position >= 0 && (!index || position > positions[index - 1])),
       'Cards keep the sequence of their first real event, even when a tool finishes after a message');
     assert.deepEqual(new Set(items.flatMap(entryIds)), new Set(own.map(entry => entry.id)));
-    assert.equal(steps(items).reduce((count, step) => count + step.toolCallCount, 0), 2,
-      'A standalone authorization check and a paired send are two calls, not three event rows');
+    const proofCalls = role === 'Alice' ? 1 : 0;
+    assert.equal(own.filter(entry => entry.kind === 'tool' && entry.name === 'skill_action' && entry.status === 'started').length, proofCalls);
+    assert.equal(steps(items).reduce((count, step) => count + step.toolCallCount, 0), 2 + proofCalls,
+      'Count the authorization check, paired send and any skill verification once per call');
     for (const step of steps(items)) assert.ok(step.entries.every(entry => entry.role === role));
   }
   const alice = messages(conversationTimeline(state.activity, { role: 'Alice', task: currentTask }));

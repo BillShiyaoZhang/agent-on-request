@@ -7,6 +7,9 @@ import { AppError } from './errors.mjs';
 
 export const RESEARCH_ROLES = Object.freeze(['Alice', 'Bob']);
 export const RESEARCH_TASK_TYPES = Object.freeze(['schedule', 'select_presentation', 'prepare_discussion']);
+const skillActionContexts = new Set([...RESEARCH_TASK_TYPES, 'owner_calendar']);
+const skillName = /^[a-z][a-z0-9-]{0,63}$/;
+const skillActionBasename = /^[a-z][a-z0-9-]{0,63}\.js$/;
 const clone = value => structuredClone(value);
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const sha256 = value => createHash('sha256').update(value).digest('hex');
@@ -59,7 +62,7 @@ export function readResearchScenario(role, manifest) {
 }
 
 function presentationFingerprint(manifest) {
-  const reviewed = ['ontology', 'knowledge', 'skills'].map(key => manifest.files?.[manifest.profile?.[key]]?.sha256);
+  const reviewed = ['ontology', 'knowledge'].map(key => manifest.files?.[manifest.profile?.[key]]?.sha256);
   return reviewed.every(hash => typeof hash === 'string' && sha256Pattern.test(hash)) ? hashPayload(reviewed) : null;
 }
 
@@ -84,10 +87,16 @@ function readWorkspace(role) {
   for (const [relative, record] of Object.entries(manifest.files)) {
     if (!/^[A-Za-z0-9_.\/-]+$/.test(relative) || relative.split('/').some(part => !part || part === '.' || part === '..') || path.isAbsolute(relative))
       fail(`${role}'s workspace file reference must stay inside its own directory.`);
-    let resolved, bytes;
-    try { resolved = realpathSync(path.join(directory, relative)); bytes = readFileSync(resolved); }
+    const local = path.join(root, relative);
+    let resolved;
+    try { resolved = realpathSync(local); }
     catch { fail(`${role}'s workspace file ${relative} is missing or unreadable.`); }
     if (!resolved.startsWith(root + path.sep)) fail(`${role}'s workspace file reference leaves its own directory.`);
+    if (relative.endsWith('.js') && (resolved !== local || !lstatSync(resolved).isFile()))
+      fail(`${role}'s skill action source must be a regular file within its own skill directory.`);
+    let bytes;
+    try { bytes = readFileSync(resolved); }
+    catch { fail(`${role}'s workspace file ${relative} is missing or unreadable.`); }
     if (typeof record?.sha256 !== 'string' || sha256(bytes) !== record.sha256)
       fail(`${role}'s workspace file ${relative} differs from its reviewed manifest. Update the manifest after reviewing the change.`);
     contents.set(relative, bytes.toString('utf8'));
@@ -117,7 +126,13 @@ function readWorkspace(role) {
     presentationHash: presentationFingerprint(manifest), ...(scenario ? { scenarioHash: scenario.hash } : {}) };
   const validation = validateResearchProfile(profile);
   if (!validation.valid) fail(`${role}'s workspace has invalid ontology, evidence or skill references: ${validation.errors[0].message}`);
-  return { manifest, profile };
+  const actions = (profile.skills ?? []).flatMap(skill => (skill.actions ?? []).map(action => {
+    const file = `skills/${skill.id}/${action.file}`;
+    if (skill.path !== `workspaces/${key}/skills/${skill.id}/SKILL.md` || !contents.has(file))
+      fail(`${role}'s skill action ${skill.id}/${action.id} has no reviewed source in its own skill directory.`);
+    return { skillId: skill.id, actionId: action.id, description: action.description, context: action.context, source: contents.get(file) };
+  }));
+  return { manifest, profile, actions };
 }
 
 export function researchProfile(role) {
@@ -130,6 +145,10 @@ export function researchWorkspaceManifest(role) {
 
 export function researchSeedHash(role) {
   return readWorkspace(role).manifest.hash;
+}
+
+export function researchWorkspaceSkillActions(role) {
+  return readWorkspace(role).actions;
 }
 
 export function researchConference() {
@@ -259,6 +278,16 @@ export function validateResearchProfile(profile) {
     for (const id of skill.modules ?? []) if (!moduleIndex.has(id)) error(skill.id, 'Skill dependency module is missing.');
     for (const id of [...(skill.inputTypes ?? []), ...(skill.outputTypes ?? [])]) if (!concepts.has(id)) error(skill.id, 'Skill I/O type must exist in the ontology.');
     if (!skill.tools?.length) error(skill.id, 'A usable skill declares required tools.');
+    if (skill.actions !== undefined) {
+      const actions = skill.actions;
+      const valid = typeof skill.id === 'string' && skillName.test(skill.id) && Array.isArray(actions) && actions.length > 0
+        && actions.length <= 16 && actions.every(action => action && typeof action === 'object' && !Array.isArray(action)
+          && Object.keys(action).length === 4 && typeof action.id === 'string' && skillName.test(action.id)
+          && typeof action.description === 'string' && action.description.trim() && action.description.length <= 500
+          && typeof action.file === 'string' && skillActionBasename.test(action.file) && skillActionContexts.has(action.context));
+      if (!valid || new Set(actions.map(action => action.id)).size !== actions.length)
+        error(skill.id, 'Skill actions must declare distinct local JavaScript files, descriptions and supported contexts.');
+    }
   }
   if (Object.hasOwn(profile, 'publishedSkillIds')) {
     const selected = profile.publishedSkillIds, owned = new Set((profile.skills ?? []).map(skill => skill.id));

@@ -1,6 +1,6 @@
 # Docker 双 Hermes 演示
 
-把 `.env.example` 复制为项目根目录的 `.env`，填入现有 MiniMax 中国区 Token Plan 的 `MINIMAX_CN_API_KEY`。构建还需要 KG-plugin 源码，默认位置为仓库旁边的 `../hermes-kg-plugin`。其他位置可在 `.env` 设置 `KG_PLUGIN_SOURCE`。从项目根目录启动。
+把 `.env.example` 复制为项目根目录的 `.env`，填入现有 MiniMax 中国区 Token Plan 的 `MINIMAX_CN_API_KEY`。首次构建时 Docker 会下载 `compose.yaml` 锁定版本的 KG-plugin。开发时可在 `.env` 设置 `KG_PLUGIN_SOURCE`，指向本地检出。从项目根目录启动。
 
 ```sh
 docker compose up -d --build --wait
@@ -9,6 +9,8 @@ docker compose up -d --build --wait
 观众从[演示说明](http://127.0.0.1:4327/)进入，选择真实运行回放，或在[演示页](http://127.0.0.1:4327/demo)向 Alice 发消息。预设按钮填入可编辑的示例，和自由输入共用 Hermes 对话。可以说「问下 Bob 它能配合你什么事情」，Alice 发送能力询问，Bob 回复后对话显示获准共享的能力及回执，这次询问随即结束。也可以说「跟 Bob 约下这周一个小时的 meeting」，由 Alice 选择做法，根据双方获准共享的虚构日程确定结果。排期按上海时区计算。每个角色的对话、本体、图谱、skills 和授权可随时查看。
 
 Hermes 未配置时，演示页仍能播放真实运行回放。现场协作需要两方 Hermes 和协作服务均已配置。
+
+演示用 Hermes 提供当前角色的 workspace 技能和受控工具。问「我现在都有哪些日程？」时，`skill_action` 调用本方 `coordinate-calendar/read-calendar`，读取虚构周历。双方一起排期时，继续通过 Agent Comm 交换各自获准分享的忙闲信息，排期技能的配套代码从送达记录计算共同空档。`agent-collaboration` 和 `authorization-memory` 都在各自角色的 workspace 中维护。升级已有 Docker profile 时，移出演示技能目录的内容会归档在对应数据卷的 `demo-inactive-skills/`。
 
 协作界面会标注来自对方 Agent 的请求。需要主人决定时，Alice 主人可在演示页审批，操作员可从 **Bob 主人视角**查看并批准、收窄或拒绝 Bob 的请求。接收方图谱根据交付回执更新。结束演示后回到说明页，下一位观众从独立工作区开始。
 
@@ -37,7 +39,7 @@ Alice 和 Bob 各有独立的 profile 数据卷、gateway 密钥、KG namespace�
 | Alice Hermes Dashboard | 9119 | Alice 的模型、技能、工具、profile 和会话 |
 | Bob Hermes Dashboard | 9121 | Bob 的模型、技能、工具、profile 和会话 |
 
-首次启动会在缺少演示初始记录时写入虚构数据。之后在 KG-plugin 原生工作台更正初始记录，或在 Hermes 原生技能页面编辑、停用技能，下一轮演示会读取这些记录与技能。已经开始的轮次使用自己的已持久化初始化快照。预览不会把信息写入对端 KG；接收端确认后的精确字段和回执才会进入本轮接收记录。总结页从同一份 KG 轮次快照读取结果与协作过程。
+首次启动会在缺少演示初始记录时写入虚构数据。观众演示 `/demo` 的新一场从仓库里的角色种子初始化，已开始的场次保留自己的快照。原生日程演示 `/calendar` 可读取本地 KG 初始记录和 Hermes 技能的调整。需要跨电脑沿用的初始配置写回对应角色的种子或 Docker 配置。接收端确认后，实际交付的字段和回执才会进入本轮接收记录。总结页从同一份 KG 轮次快照读取结果与协作过程。[角色种子](../workspaces/README.md)
 
 KG 保存本场业务快照和已确认回执。观众的可选研究记录开关控制研究回顾与导出，KG 的业务持久化独立于该开关。所有示例数据均为虚构。
 

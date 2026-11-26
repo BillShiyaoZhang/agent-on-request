@@ -16,6 +16,7 @@ sys.path.insert(0, "/opt/hermes")
 for packages in Path("/opt/hermes/.venv/lib").glob("python*/site-packages"):
     site.addsitedir(str(packages))
 from hermes_cli.config import load_env, require_readable_config_before_write, save_config, save_env_value
+from demo_skill_scope import archive_unscoped_skills, configure_skill_sources, manifest_skill_names
 
 MINIMAX_SECRET = Path("/run/secrets/minimax_cn_api_key")
 GATEWAY_KEY = Path("/run/demo-gateway-auth/key")
@@ -90,7 +91,8 @@ def configure_profile(home, minimax_key, saved_gateway_key, owner):
         write_profile_meta(home, display_name=role)
         make_private(home / "profile.yaml", owner)
     marker = home / ".demo-native-kg-v1"
-    kg_token, kg_service_token = configure_kg(home, role, owner, seed_skills=not marker.exists())
+    research_enabled = os.environ.get("HERMES_RESEARCH_ENABLED") == "1"
+    kg_token, kg_service_token = configure_kg(home, role, owner, seed_skills=not marker.exists(), install_skills=not research_enabled)
     if not marker.exists():
         config.setdefault("memory", {}).update({"provider": "kg", "memory_enabled": True})
         enabled = config.setdefault("plugins", {}).setdefault("enabled", [])
@@ -100,8 +102,9 @@ def configure_profile(home, minimax_key, saved_gateway_key, owner):
     research_marker = home / ".demo-research-v1"
     if research_marker.is_symlink():
         raise ValueError("Unexpected research mode marker symlink")
-    if os.environ.get("HERMES_RESEARCH_ENABLED") == "1":
+    if research_enabled:
         configure_research(home, role, owner)
+        configure_skill_sources(config)
         # Enable a concrete plugin toolset only. The normal `skills` toolset
         # includes skill_manage; research supplies its own read-only skill view.
         config.setdefault("platform_toolsets", {})["api_server"] = ["research"]
@@ -186,21 +189,13 @@ def configure_research(home, role, owner):
             raise ValueError("Unexpected research plugin file symlink")
         destination.write_text(content, encoding="utf-8")
         make_private(destination, owner)
-    destination_root = home / "skills" / "research"
-    if destination_root.is_symlink():
-        raise ValueError("Unexpected research skill directory symlink")
-    destination_root.mkdir(parents=True, exist_ok=True)
     seed = research_workspace_seed(role)
-    skills = seed / "skills"
     declared = json.loads((seed / "manifest.json").read_text(encoding="utf-8"))["files"]
-    allowed = {name.split("/")[1] for name in declared if name.startswith("skills/") and name.endswith("/SKILL.md")}
-    # Research skills are versioned seed content. A previous seed's removed skill
-    # must not survive in the gateway and become an undeclared prior.
-    for folder in research_skill_folders(destination_root):
-        if folder.name not in allowed:
-            shutil.rmtree(folder)
+    allowed = manifest_skill_names(declared)
+    archive_unscoped_skills(home, allowed, owner)
+    destination_root = home / "skills" / "research"
+    destination_root.mkdir(parents=True, exist_ok=True)
     for name in sorted(allowed):
-        folder = skills / name
         destination = destination_root / name
         if destination.is_symlink():
             raise ValueError("Unexpected research skill symlink")
@@ -224,18 +219,6 @@ def configure_research(home, role, owner):
     category = destination_root / "DESCRIPTION.md"
     category.write_text(f"# {role} research skills\n\nRead-only skills installed from this researcher's versioned workspace seed.\n", encoding="utf-8")
     make_private(category, owner)
-
-
-def research_skill_folders(root):
-    """Hermes creates DESCRIPTION.md for a skill category on first startup."""
-    for child in root.iterdir():
-        if child.is_symlink():
-            raise ValueError("Unexpected installed research skill symlink")
-        if child.name == "DESCRIPTION.md" and child.is_file():
-            continue
-        if not child.is_dir():
-            raise ValueError("Unexpected installed research skill")
-        yield child
 
 
 def research_workspace_seed(role):
@@ -265,9 +248,12 @@ def research_workspace_seed(role):
     return seed
 
 
-def configure_kg(home, role, owner, *, seed_skills):
+def configure_kg(home, role, owner, *, seed_skills, install_skills):
     source = Path("/opt/demo-kg")
-    for tree in ("plugins/kg", "skills/kg-memory", "skills/kg-memory-sync"):
+    trees = ["plugins/kg"]
+    if install_skills:
+        trees.extend(("skills/kg-memory", "skills/kg-memory-sync"))
+    for tree in trees:
         destination = home / tree
         if destination.is_symlink():
             raise ValueError("Unexpected KG installation symlink")
@@ -310,7 +296,7 @@ def configure_kg(home, role, owner, *, seed_skills):
     service_token = read_key(service_path)
     if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", service_token) or service_token == token:
         raise ValueError("Invalid or reused KG service token")
-    if not seed_skills:
+    if not install_skills or not seed_skills:
         return token, service_token
 
     skills = {

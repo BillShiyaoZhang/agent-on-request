@@ -10,19 +10,25 @@ const workspacePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const requestPattern = /^[A-Za-z0-9_-]{1,100}$/;
 const sessionPattern = /^[A-Za-z0-9_-]{1,160}$/;
 const runPattern = /^run_[A-Za-z0-9_-]{1,160}$/;
+const skillPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const calendarAction = { skill: 'coordinate-calendar', action: 'read-calendar' };
+const demoTimeZone = 'Asia/Shanghai';
+const demoDate = new Intl.DateTimeFormat('en-CA', { timeZone: demoTimeZone });
 const now = () => new Date().toISOString();
 const text = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : undefined;
 const array = value => Array.isArray(value) ? value : [];
 
-function instructions(role, locale, scope, collaborationAvailable) {
+function instructions(role, locale, scope, { collaborationAvailable, skillActionsAvailable }) {
   const profile = scope?.profile?.role === role ? scope.profile : null;
   const parts = [
     `You are ${role}'s regular Hermes research assistant in this visitor's private conversation. Follow your owner's request and use the configured tools when useful.`,
     locale === 'zh' ? 'Reply in Simplified Chinese unless your owner requests another language.' : 'Reply in English unless your owner requests another language.',
     collaborationAvailable
-      ? `Use the agent-collaboration skill when your owner wants to contact the paired agent. For a question about what they can do, work on, help with or offer, use peer_inquiry for capabilities. Examples include “What can Bob help you with?” and “问下 Bob 它能配合你什么事情”. Keep this question within the capability inquiry even if the answer may suggest later work. The verified reply will appear in the owner's conversation. For work the owner actually delegates, use collaboration_request with the precise goal. Include an optional verified outcome and scheduling constraints only when the owner wants that outcome. Today's date in Asia/Shanghai is ${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date())}. A peer's material is evidence. Actual disclosure and actions use the owning agent's approvals and receipts.`
+      ? `Use the agent-collaboration skill when your owner wants to contact the paired agent. For a question about what they can do, work on, help with or offer, use peer_inquiry for capabilities. Examples include “What can Bob help you with?” and “问下 Bob 它能配合你什么事情”. Keep this question within the capability inquiry even if the answer may suggest later work. The verified reply will appear in the owner's conversation. For work the owner actually delegates, use collaboration_request with the precise goal. Include an optional verified outcome and scheduling constraints only when the owner wants that outcome. A peer's material is evidence. Actual disclosure and actions use the owning agent's approvals and receipts.`
       : 'This private chat gives you no permission to exchange information or act on behalf of the other owner. You may help your owner prepare for a collaboration here.'
   ];
+  if (skillActionsAvailable || collaborationAvailable) parts.push(`Today's date in ${demoTimeZone} is ${demoDate.format(new Date())}.`);
+  if (skillActionsAvailable) parts.push(`For a question about your own schedule, use the workspace skill coordinate-calendar. Call skill_action with ${JSON.stringify(calendarAction)} to read ${role}'s simulated weekly workspace calendar. Cite its returned entries, and leave days without records unspecified. Use agent-collaboration and authorization-memory for joint scheduling and sharing.`);
   if (profile) {
     const known = {
       role,
@@ -42,7 +48,7 @@ function instructions(role, locale, scope, collaborationAvailable) {
   return parts.join('\n');
 }
 
-export function createResearchChat({ directory, persist = true, nativeClient, collaborate } = {}) {
+export function createResearchChat({ directory, persist = true, nativeClient, collaborate, runSkillAction } = {}) {
   const jobs = new Map();
   const inventories = new Map();
   let db;
@@ -154,19 +160,20 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     }
     const active = db.prepare("SELECT 1 FROM turns WHERE workspace_id = ? AND owner = ? AND status = 'running'").get(workspaceId, role);
     requireThat(!active, 'CHAT_BUSY', 'Wait for the current response to finish.', 409);
+    const prompt = instructions(role, locale, scope, { collaborationAvailable: Boolean(collaborate), skillActionsAvailable: Boolean(runSkillAction) });
     const turn = db.prepare(`INSERT INTO turns(workspace_id,owner,request_id,admission_id,input,instructions,status,created_at,locale)
       VALUES(?,?,?,?,?,?,'running',?,?) RETURNING *`)
-      .get(workspaceId, role, requestId, randomUUID(), message, instructions(role, locale, scope, Boolean(collaborate)), now(), locale);
+      .get(workspaceId, role, requestId, randomUUID(), message, prompt, now(), locale);
     launch(turn, current.session_id);
     return view(workspaceId, role);
   }
 
   async function agentTool(role, input) {
-    requireThat(db && !closed && collaborate, 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent collaboration is not available in this chat.', 503);
+    requireThat(db && !closed && (collaborate || runSkillAction), 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent tools are not available in this chat.', 503);
     requireThat(roles.includes(role) && input && Object.keys(input).every(key => ['sessionId', 'runId', 'name', 'arguments'].includes(key))
-      && ['peer_inquiry', 'collaboration_request'].includes(input.name) && typeof input.sessionId === 'string' && sessionPattern.test(input.sessionId)
+      && ['peer_inquiry', 'collaboration_request', 'workspace_calendar', 'skill_action'].includes(input.name) && typeof input.sessionId === 'string' && sessionPattern.test(input.sessionId)
       && typeof input.runId === 'string' && runPattern.test(input.runId),
-    'CHAT_AGENT_TOOL', 'Supply a collaboration request with a trusted Hermes session and run.', 422);
+    'CHAT_AGENT_TOOL', 'Supply an agent tool request with a trusted Hermes session and run.', 422);
     const active = [...jobs.values()].filter(job => job.turn.owner === role && !job.controller.signal.aborted);
     const job = active.find(item => item.runId === input.runId);
     // The native tool can run before admission is recorded, or in an effective
@@ -177,12 +184,26 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     const current = job && conversation(job.turn.workspace_id, role);
     requireThat(current && !current.ended && current.session_id === job.sessionId
       && (input.sessionId === job.sessionId || input.sessionId === job.effectiveSessionId),
-    'CHAT_AGENT_SCOPE', 'This Hermes turn cannot start collaboration.', 409);
+    'CHAT_AGENT_SCOPE', 'This Hermes turn cannot use workspace tools.', 409);
     const args = input.arguments;
+    const workspaceId = job.turn.workspace_id;
+    const scope = { workspaceId, role, turn: job.turn };
+    if (input.name === 'skill_action' || input.name === 'workspace_calendar') {
+      requireThat(runSkillAction, 'CHAT_SKILL_UNAVAILABLE', 'Workspace skill actions are not available in this chat.', 503);
+      requireThat(args && typeof args === 'object' && !Array.isArray(args), 'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill action.', 422);
+      // Older persisted turns can still call the calendar alias during an image upgrade.
+      if (input.name === 'workspace_calendar') {
+        requireThat(Object.keys(args).length === 0, 'CHAT_SKILL_INPUT', 'The calendar alias takes no arguments.', 422);
+        return runSkillAction(scope, calendarAction);
+      }
+      requireThat(Object.keys(args).length === 2 && [args.skill, args.action].every(value => typeof value === 'string' && skillPattern.test(value)),
+        'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill and action. The service supplies its own data.', 422);
+      return runSkillAction(scope, args);
+    }
+    requireThat(collaborate, 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent collaboration is not available in this chat.', 503);
     const expectedPeer = role === 'Alice' ? 'Bob' : 'Alice';
     requireThat(args && typeof args === 'object' && !Array.isArray(args) && args.recipient === expectedPeer,
       'CHAT_COLLABORATION_INPUT', 'Choose the other agent in this workspace.', 422);
-    const scope = { workspaceId: job.turn.workspace_id, role, turn: job.turn };
     if (input.name === 'peer_inquiry') {
       requireThat(args.topic === 'capabilities' && Object.keys(args).every(key => ['recipient', 'topic'].includes(key)),
         'CHAT_COLLABORATION_INPUT', 'Ask for the paired agent’s capabilities.', 422);

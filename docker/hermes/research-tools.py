@@ -87,6 +87,8 @@ SCHEMAS = {
     "task_checkpoint": ("Persist progress or waiting state. Complete means the service can verify the required results.",
         _object({"status": _string(["working", "waiting_peer", "needs_owner", "complete"]), "summary": _string()}, ["status", "summary"])),
     "task_status": ("Retrieve your task, inbox, artifacts, accepted mappings and confirmed results after a resumed run.", _object()),
+    "skill_action": ("Run a reviewed workspace skill action listed by task_status. The controller supplies verified evidence from the current role and task.",
+        _object({"skill": _string(), "action": _string()}, ["skill", "action"])),
 }
 
 

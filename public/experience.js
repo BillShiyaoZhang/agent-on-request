@@ -1,6 +1,6 @@
 import { LANGUAGE_KEY, detectLanguage } from './i18n.js';
 import { connectGraphCanvases } from './experience-graph.js';
-import { ROLES, SCENARIOS, arr, esc, scenarioPrompt, strings, landing, agentPanel, approvalPanel, selectedFields, timeline } from './experience-view.js';
+import { ROLES, SCENARIOS, arr, esc, scenarioPrompt, strings, landing, agentPanel, skillFacilities, sharedFacilities, approvalPanel, selectedFields, timeline } from './experience-view.js';
 
 const main = document.getElementById('experience-main');
 const nav = document.getElementById('experience-nav');
@@ -163,14 +163,18 @@ function workbench(state, i18n) {
   const selected = findEvent(state, ui.eventId);
   const chatAvailable = ui.catalog?.chatAvailable === true;
   const collaborationAvailable = ui.catalog?.chatCollaborationAvailable === true;
-  const settings = { ...ui, chatAvailable, collaborationAvailable, event: selected, replay: ui.replayMode, bobHref: url('/demo/bob', ui.id, ui.eventId) };
+  const facilities = skillFacilities(state, ui.replayMode);
+  const settings = { ...ui, chatAvailable, collaborationAvailable, event: selected, replay: ui.replayMode, facilities, bobHref: url('/demo/bob', ui.id, ui.eventId) };
   const approvals = approvalPanel(state, settings, i18n);
   const emptyAgent = person => ({ role: person, field: '', activity: [], knowledge: { nodes: [], edges: [] } });
   const renderAgent = person => agentPanel(state.agents?.[person] ?? emptyAgent(person), state, settings, i18n);
+  const displayedRoles = view === 'bob' ? ['Bob'] : ROLES;
+  const shared = displayedRoles.some(person => ui.tabs[person] === 'skills') ? sharedFacilities(facilities, i18n) : '';
   const headTitle = ui.replayMode ? content(ui.replay?.title) || t('真实运行回放', 'Recorded run')
     : task?.type && task.type !== 'research_work' ? term(task.type) : t('协作演示', 'Collaboration demo');
   if (view === 'bob') return `<section class="workbench-head"><h1>${t('Bob 主人视角', 'Bob’s owner view')}</h1></section>
-    <div class="workbench-grid owner-grid">${renderAgent('Bob')}<div class="owner-aside${approvals ? ' has-approval' : ''}">${approvals}${timeline(state, settings, i18n)}</div></div>`;
+    <div class="workbench-grid owner-grid">${renderAgent('Bob')}<div class="owner-aside${approvals ? ' has-approval' : ''}">${approvals}${timeline(state, settings, i18n)}</div></div>
+    ${shared}`;
   return `<section class="workbench-head"><h1>${esc(headTitle)}</h1>
     <div class="mode-switch" role="group" aria-label="${t('演示模式', 'Demo mode')}">
       <button type="button" data-action="live" aria-pressed="${!ui.replayMode}" ${ui.busy ? 'disabled' : ''}>${t('现场运行', 'Live')}</button>
@@ -183,6 +187,7 @@ function workbench(state, i18n) {
   ${ui.replayMode && !ui.replay ? '' : `<nav class="role-quick-links" aria-label="${t('跳转到助理', 'Jump to an assistant')}">
     <a href="#agent-title-Alice">Alice ↓</a><a href="#agent-title-Bob">Bob ↓</a></nav>
     <div class="workbench-grid">${renderAgent('Alice')}${renderAgent('Bob')}</div>
+    ${shared}
     ${!ui.replayMode && task && ['paused', 'partial'].includes(task.status) && !(task.type === 'capability_inquiry' && task.result) ? `<div class="resume-line"><span>${t('任务已暂停', 'Task paused')}</span>
       <button type="button" class="button secondary" data-action="resume" data-id="${esc(task.id)}" ${ui.busy ? 'disabled' : ''}>${t('核验并继续', 'Verify and resume')}</button></div>` : ''}
     ${approvals}${timeline(state, settings, i18n)}`}`;

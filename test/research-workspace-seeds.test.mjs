@@ -16,7 +16,7 @@ async function isolatedRole(t, role, { withScenario = false } = {}) {
   });
   await mkdir(path.join(root, 'src'));
   await mkdir(path.join(root, 'workspaces'));
-  for (const file of ['research-profiles.mjs', 'runtime-helpers.mjs', 'errors.mjs']) {
+  for (const file of ['research-profiles.mjs', 'workspace-skill-actions.mjs', 'runtime-helpers.mjs', 'errors.mjs']) {
     await copyFile(new URL(`../src/${file}`, import.meta.url), path.join(root, 'src', file));
   }
   await cp(new URL(`../workspaces/${role.toLowerCase()}/`, import.meta.url), path.join(root, 'workspaces', role.toLowerCase()), { recursive: true });
@@ -34,7 +34,7 @@ test('each researcher initializes from only its own complete workspace without p
     const { module } = await isolatedRole(t, role);
     const profile = module.researchProfile(role);
     assert.deepEqual(validateResearchProfile(profile), { valid: true, errors: [] });
-    assert.equal(profile.skills.length, 10);
+    assert.equal(profile.skills.length, 8);
     assert.ok(profile.ontology.modules.some(item => item.id.endsWith(':personal')));
     assert.equal(profile.seed.hash, researchSeedHash(role));
     assert.equal(profile.seed.scenarioHash, undefined);
@@ -133,18 +133,19 @@ test('each role can publish a subset of its configured skills independently of i
   manifest.publishedSkillIds = ['semantic-review'];
   await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
   assert.deepEqual(module.researchProfile('Alice').publishedSkillIds, ['semantic-review']);
-  assert.equal(module.researchProfile('Alice').skills.length, 10);
+  assert.equal(module.researchProfile('Alice').skills.length, 8);
   manifest.publishedSkillIds = ['organize-user-study'];
   await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
   assert.throws(() => module.researchProfile('Alice'), error => error.code === 'RESEARCH_WORKSPACE_MANIFEST' && /Published skill IDs/.test(error.message));
 });
 
-test('active synthetic viewers preserve the reviewed presentation when only scenario sources change', () => {
+test('active synthetic viewers preserve the reviewed graph when scenario data or installed skills change', () => {
   const role = 'Alice';
   const current = researchProfile(role).seed;
   const { hash: _, ...prior } = researchWorkspaceManifest(role);
   delete prior.scenario;
   prior.version = 'older';
+  prior.files[prior.profile.skills].sha256 = 'e'.repeat(64);
   const hash = hashPayload(prior);
   assert(matchesResearchPresentationSeed(role, { hash }, { ...prior, hash }, current));
   assert(!matchesResearchPresentationSeed(role, { hash: 'f'.repeat(64) }, { ...prior, hash }, current));
@@ -152,4 +153,68 @@ test('active synthetic viewers preserve the reviewed presentation when only scen
   prior.files[prior.profile.knowledge].sha256 = 'f'.repeat(64);
   const changed = hashPayload(prior);
   assert(!matchesResearchPresentationSeed(role, { hash: changed }, { ...prior, hash: changed }, current));
+});
+
+async function installFixtureAction(t, source, { context = 'owner_calendar', file = 'verify-scope.js' } = {}) {
+  const { root, directory } = await isolatedRole(t, 'Alice');
+  const manifestFile = path.join(directory, 'manifest.json');
+  const { hash: previous, ...manifest } = JSON.parse(await readFile(manifestFile, 'utf8'));
+  const skillFile = path.join(directory, 'skills.json');
+  const skills = JSON.parse(await readFile(skillFile, 'utf8'));
+  const skill = skills.find(entry => entry.id === 'coordinate-calendar');
+  (skill.actions ??= []).push({ id: 'verify-scope', description: 'Verify scoped JSON.', file, context });
+  const skillContent = JSON.stringify(skills);
+  await writeFile(skillFile, skillContent);
+  manifest.files['skills.json'].sha256 = createHash('sha256').update(skillContent).digest('hex');
+  const relative = 'skills/coordinate-calendar/verify-scope.js';
+  const script = path.join(directory, relative);
+  await writeFile(script, source);
+  manifest.files[relative] = { sha256: createHash('sha256').update(source).digest('hex') };
+  await writeFile(manifestFile, JSON.stringify({ ...manifest, hash: hashPayload(manifest) }));
+  const { loadWorkspaceSkillActions } = await import(pathToFileURL(path.join(root, 'src', 'workspace-skill-actions.mjs')).href);
+  return { loadWorkspaceSkillActions, script };
+}
+
+test('reviewed skill actions use the selected role and context with isolated JSON inputs', async t => {
+  const { loadWorkspaceSkillActions, script } = await installFixtureAction(t, `function run(input) {
+    globalThis.invocations = (globalThis.invocations ?? 0) + 1;
+    input.rows.push('local');
+    return { rows: input.rows, invocations: globalThis.invocations,
+      ambient: [typeof process, typeof require, typeof fetch] };
+  }`);
+  const registry = loadWorkspaceSkillActions('Alice');
+  assert.deepEqual(registry.list('owner_calendar').find(action => action.actionId === 'verify-scope'), {
+    skillId: 'coordinate-calendar', actionId: 'verify-scope', description: 'Verify scoped JSON.', context: 'owner_calendar',
+  });
+  assert(!registry.list('schedule').some(action => action.actionId === 'verify-scope'));
+  const input = { rows: ['verified'] };
+  const run = () => registry.run('coordinate-calendar', 'verify-scope', input, 'owner_calendar');
+  const expected = { rows: ['verified', 'local'], invocations: 1, ambient: ['undefined', 'undefined', 'undefined'] };
+  assert.deepEqual(run(), expected);
+  assert.deepEqual(run(), expected);
+  assert.deepEqual(input, { rows: ['verified'] });
+  assert.throws(() => registry.run('coordinate-calendar', 'verify-scope', input, 'schedule'), { code: 'WORKSPACE_SKILL_SCOPE' });
+  assert.throws(() => registry.run('semantic-review', 'verify-scope', input, 'owner_calendar'), { code: 'WORKSPACE_SKILL_SCOPE' });
+  assert.throws(() => loadWorkspaceSkillActions('Bob'), { code: 'RESEARCH_WORKSPACE' });
+  await writeFile(script, 'function run() { return "changed"; }');
+  assert.throws(() => loadWorkspaceSkillActions('Alice'), { code: 'RESEARCH_WORKSPACE_MANIFEST' });
+});
+
+test('an action cannot reference source outside its own skill folder', async t => {
+  const { loadWorkspaceSkillActions } = await installFixtureAction(t, 'function run() { return {}; }', { file: '../verify-scope.js' });
+  assert.throws(() => loadWorkspaceSkillActions('Alice'), { code: 'RESEARCH_WORKSPACE_MANIFEST' });
+});
+
+test('skill actions enforce invocation, time and JSON limits', async t => {
+  const { loadWorkspaceSkillActions } = await installFixtureAction(t, `function run(input) {
+    if (input.command === "loop") while (true) {}
+    if (input.command === "async") return Promise.resolve({});
+    return { data: "x".repeat(128 * 1024) };
+  }`);
+  const registry = loadWorkspaceSkillActions('Alice');
+  const run = input => registry.run('coordinate-calendar', 'verify-scope', input, 'owner_calendar');
+  assert.throws(() => run({ data: 'x'.repeat(128 * 1024) }), { code: 'WORKSPACE_SKILL_INPUT' });
+  assert.throws(() => run({}), { code: 'WORKSPACE_SKILL_OUTPUT' });
+  assert.throws(() => run({ command: 'async' }), { code: 'WORKSPACE_SKILL_ACTION' });
+  assert.throws(() => run({ command: 'loop' }), { code: 'WORKSPACE_SKILL_ACTION' });
 });

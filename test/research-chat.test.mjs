@@ -41,6 +41,49 @@ test('chat conversation continuity stays scoped to role and visitor, with idempo
   await assert.rejects(chat.send(workspace, 'Alice', first), { code: 'CHAT_ENDED' });
 });
 
+test('a workspace skill action uses only the active owner’s role and workspace', async t => {
+  const runs = new Map(), lookups = [];
+  const workspace = randomUUID(), otherWorkspace = randomUUID();
+  const aliceEntry = { day: 'Tue', time: '10:00–11:00', status: 'Free' };
+  const bobEntry = { day: 'Wed', time: '15:00–16:00', status: 'Busy' };
+  const calendars = new Map([[`${workspace}:Alice`, [aliceEntry]], [`${workspace}:Bob`, [bobEntry]]]);
+  const action = { skill: 'coordinate-calendar', action: 'read-calendar' };
+  const result = (owner, entries) => ({ owner, source: 'demo_workspace_calendar', timeZone: 'Asia/Shanghai', recurrence: 'weekly', entries });
+  const chat = createResearchChat({ persist: false, runSkillAction({ workspaceId, role }, requested) {
+    assert.deepEqual(requested, action);
+    lookups.push([workspaceId, role]);
+    return result(role, calendars.get(`${workspaceId}:${role}`) ?? []);
+  }, nativeClient: { async run(args) {
+    const runId = `run_${args.requestId}`;
+    args.onAdmitted(runId);
+    runs.set(args.text, { runId, sessionId: args.sessionId, instructions: args.instructions });
+    if (!args.signal.aborted) await new Promise(resolve => args.signal.addEventListener('abort', resolve, { once: true }));
+    return 'Stopped';
+  } } });
+  await chat.init();
+  t.after(() => chat.close());
+  await chat.send(workspace, 'Alice', { text: '你都有什么日程？', locale: 'zh' }, { scope: { profile: { role: 'Alice', calendar: [aliceEntry] } } });
+  await chat.send(workspace, 'Bob', { text: 'What do I have planned?' }, { scope: { profile: { role: 'Bob', calendar: [bobEntry] } } });
+  await chat.send(otherWorkspace, 'Alice', { text: 'New visitor' });
+  await waitFor(() => runs.size === 3);
+  const alice = runs.get('你都有什么日程？'), bob = runs.get('What do I have planned?'), other = runs.get('New visitor');
+  const request = ({ runId, sessionId }, args = action) => ({ runId, sessionId, name: 'skill_action', arguments: args });
+  assert.match(alice.instructions, /skill_action.*read-calendar/);
+  assert.doesNotMatch(alice.instructions, /10:00|15:00/);
+  assert.deepEqual(lookups, []);
+  await assert.rejects(chat.agentTool('Alice', request(alice, { ...action, role: 'Bob' })), { code: 'CHAT_SKILL_INPUT' });
+  await assert.rejects(chat.agentTool('Alice', request(alice, { ...action, workspaceId: otherWorkspace })), { code: 'CHAT_SKILL_INPUT' });
+  await assert.rejects(chat.agentTool('Bob', request(alice)), { code: 'CHAT_AGENT_SCOPE' });
+  await assert.rejects(chat.agentTool('Alice', request({ ...alice, sessionId: other.sessionId })), { code: 'CHAT_RUN_NOT_READY' });
+  assert.deepEqual(await chat.agentTool('Alice', request(alice)), result('Alice', [aliceEntry]));
+  assert.deepEqual(await chat.agentTool('Bob', request(bob)), result('Bob', [bobEntry]));
+  assert.deepEqual(await chat.agentTool('Alice', request(other)), result('Alice', []));
+  assert.deepEqual(lookups, [[workspace, 'Alice'], [workspace, 'Bob'], [otherWorkspace, 'Alice']]);
+  assert.deepEqual(await chat.agentTool('Alice', { ...request(alice), name: 'workspace_calendar', arguments: {} }), result('Alice', [aliceEntry]));
+  await chat.end(workspace);
+  await assert.rejects(chat.agentTool('Alice', request(alice)), { code: 'CHAT_AGENT_SCOPE' });
+});
+
 test('chat restart reconciles the original Hermes run in the same continued session', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'audience-chat-'));
   t.after(() => rm(directory, { recursive: true, force: true }));

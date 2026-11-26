@@ -20,6 +20,8 @@ const labels = {
   ontology: ['本体', 'Ontology'],
   knowledge: ['知识图谱', 'Knowledge graph'],
   skills: ['技能', 'Skills'],
+  'agent-collaboration': ['发起协作与联系对端', 'Agent collaboration'],
+  'workspace-evidence': ['查阅工作区证据', 'Workspace evidence'],
   authorization: ['授权', 'Permissions'],
   history: ['历史', 'History'],
   pending: ['待决定', 'Pending'],
@@ -421,42 +423,122 @@ function knowledgePanel(agent, settings, i18n) {
   </div>`;
 }
 
-function skillsPanel(agent, state, settings, i18n) {
+const skillId = skill => typeof skill === 'string' ? skill : skill?.id ?? skill?.name;
+const referenceId = item => typeof item === 'string' ? item : item?.id ?? item?.name;
+
+function visibleSkills(agent, replay) {
+  const catalog = new Map();
+  for (const skill of [...arr(agent?.skills), ...(replay ? [] : arr(agent?.hermes?.skills))]) {
+    const id = skillId(skill);
+    if (id && !catalog.has(id)) catalog.set(id, typeof skill === 'string' ? { id } : skill);
+  }
+  return [...catalog.values()];
+}
+
+function roleFacilities(agent, replay) {
+  return {
+    skills: visibleSkills(agent, replay),
+    toolsets: replay ? [] : arr(agent?.hermes?.toolsets),
+    capabilities: arr(agent?.capabilities),
+  };
+}
+
+export function skillFacilities(state, replay) {
+  const byRole = Object.fromEntries(ROLES.map(role => [role, roleFacilities(state.agents?.[role], replay)]));
+  const shared = {};
+  for (const [kind, key, available] of [
+    ['skills', skillId, skill => skill.enabled !== false],
+    ['toolsets', item => item.name, item => item.configured !== false],
+    ['capabilities', referenceId, () => true],
+  ]) {
+    const entries = role => new Map(byRole[role][kind].filter(item => item && available(item) && key(item)).map(item => [key(item), item]));
+    const bob = entries('Bob');
+    const matches = [...entries('Alice')].filter(([id]) => bob.has(id));
+    shared[kind] = matches.map(([id, Alice]) => ({ Alice, Bob: bob.get(id) }));
+    const ids = new Set(matches.map(([id]) => id));
+    for (const role of ROLES) byRole[role][kind] = byRole[role][kind].filter(item => item && !ids.has(key(item)));
+  }
+  return { byRole, shared };
+}
+
+const hasFacilities = items => items && Object.values(items).some(list => list.length);
+const skillTitle = (skill, { term, content }) => content(skill.label ?? term(skillId(skill)));
+const toolsetTitle = (item, { content }) => content(item.label ?? item.name);
+const referenceTitle = (item, { content }) => content(item.label ?? referenceId(item));
+
+function skillDetails(skill, { t, content }) {
+  const detail = [
+    [t('类别', 'Category'), skill.category ? [skill.category] : []],
+    [t('适用本体模块', 'Ontology modules'), skill.modules],
+    [t('输入', 'Inputs'), skill.inputTypes],
+    [t('输出', 'Outputs'), skill.outputTypes],
+    [t('可调用工具', 'Tools'), skill.tools],
+    [t('配套动作', 'Skill actions'), arr(skill.actions).map(action => action.id)],
+    [t('实际影响', 'Effects'), skill.sideEffects],
+  ].filter(([, values]) => arr(values).length);
+  return `${skill.description ? `<p>${esc(content(skill.description))}</p>` : ''}${detail.length
+    ? `<dl class="properties">${detail.map(([label, values]) => `<dt>${label}</dt><dd>${esc(values.map(value => content(value)).join(' · '))}</dd>`).join('')}</dl>` : ''}`;
+}
+
+function toolsetDetails(item, { t, content }) {
+  return `${item.configured === false ? `<small>${t('尚未配置', 'Setup required')}</small>` : ''}${item.description ? `<p>${esc(content(item.description))}</p>` : ''}`;
+}
+
+function pairedDetails(pair, title, details, i18n) {
+  const names = ROLES.map(role => title(pair[role], i18n));
+  const bodies = ROLES.map(role => details(pair[role], i18n));
+  if (names[0] === names[1] && bodies[0] === bodies[1]) return bodies[0];
+  return `<div class="shared-facility-details">${ROLES.map((role, index) => `<div><strong>${role}</strong>
+    ${names[0] !== names[1] ? `<p>${esc(names[index])}</p>` : ''}${bodies[index]}</div>`).join('')}</div>`;
+}
+
+function toolsetAccordion(scope, count, body, { t }) {
+  return accordion(`hermes:${scope}`, `<strong>${t('Hermes 对话工具组', 'Hermes chat toolsets')}</strong><span>${t(`${count} 组`, `${count} ${count === 1 ? 'group' : 'groups'}`)}</span>`,
+    `<div class="definitions">${body}</div>`);
+}
+
+function referenceAccordion(scope, labels, { t }) {
+  const count = labels.length;
+  return accordion(`capabilities:${scope}`, `<strong>${t('技能引用的工具', 'Tools referenced by skills')}</strong><span>${t(`${count} 项`, `${count} ${count === 1 ? 'tool' : 'tools'}`)}</span>`,
+    `<div class="capability-tags">${labels.map(label => `<span>${esc(label)}</span>`).join('')}</div>`);
+}
+
+export function sharedFacilities({ shared }, i18n) {
+  if (!hasFacilities(shared)) return '';
+  const { t } = i18n;
+  const { skills, toolsets, capabilities } = shared;
+  return `<section class="shared-facilities" id="shared-facilities" aria-labelledby="shared-facilities-title">
+    <header class="lens-heading"><h2 id="shared-facilities-title">${t('共享设施', 'Shared facilities')}</h2>
+      ${skills.length ? `<small>${t(`${skills.length} 项技能`, `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`)}</small>` : ''}</header>
+    ${skills.map(pair => accordion(`skill:shared:${skillId(pair.Alice)}`, `<strong>${esc(skillTitle(pair.Alice, i18n))}</strong>`, pairedDetails(pair, skillTitle, skillDetails, i18n))).join('')}
+    ${toolsets.length ? toolsetAccordion('shared', toolsets.length, toolsets.map(pair => `<article><strong>${esc(toolsetTitle(pair.Alice, i18n))}</strong>
+      ${pairedDetails(pair, toolsetTitle, toolsetDetails, i18n)}</article>`).join(''), i18n) : ''}
+    ${capabilities.length ? referenceAccordion('shared', capabilities.map(({ Alice, Bob }) => {
+      const alice = referenceTitle(Alice, i18n), bob = referenceTitle(Bob, i18n);
+      return alice === bob ? alice : `Alice · ${alice} / Bob · ${bob}`;
+    }), i18n) : ''}
+  </section>`;
+}
+
+function skillsPanel(agent, settings, facilities, i18n) {
   const { t, content } = i18n;
-  const idOf = skill => typeof skill === 'string' ? skill : skill.id ?? skill.name;
-  const peer = state.agents?.[agent.role === 'Alice' ? 'Bob' : 'Alice'];
-  const shared = new Set(arr(peer?.skills).map(idOf));
+  const { skills, toolsets, capabilities } = facilities;
+  const hasShared = hasFacilities(settings.facilities?.shared);
   const working = new Set(arr(agent.sharedOntology?.modules).map(module => module.id));
-  const priority = skill => (shared.has(idOf(skill)) ? 0 : 2) + Number(arr(skill.modules).some(module => working.has(module)));
-  const skills = [...arr(agent.skills)].sort((a, b) => priority(b) - priority(a));
-  const capabilities = Array.isArray(agent.capabilities) ? agent.capabilities : [];
-  const native = agent.hermes;
+  const priority = skill => Number(arr(skill.modules).some(module => working.has(module)));
   const extras = Object.entries(agent.capabilities ?? {}).filter(([key, value]) => !Array.isArray(agent.capabilities) && value && key !== 'skills');
-  return `<div class="lens-content">${lensHeader(t('可用技能', 'Configured skills'), skills.length ? String(skills.length) : '')}
+  return `<div class="lens-content"><div class="lens-heading"><h3>${hasShared ? t('专属技能', 'Role-specific skills') : t('技能清单', 'Skill list')}</h3>
+    ${hasShared ? `<a class="text-link shared-facilities-link" href="#shared-facilities">${t('查看共享设施', 'View shared facilities')} <span aria-hidden="true">↓</span></a>` : ''}</div>
     ${agent.summary ? `<p class="lens-copy">${esc(content(agent.summary))}</p>` : ''}
     ${agent.field ? `<p class="lens-context"><strong>${t('研究领域', 'Research field')}</strong> ${esc(content(agent.field))}</p>` : ''}
     ${extras.length ? `<dl class="properties">${extras.map(([key, item]) => `<dt>${esc(content(key))}</dt><dd>${esc(Array.isArray(item) ? item.map(value => content(value?.label ?? value)).join(' · ') : content(item?.label ?? item))}</dd>`).join('')}</dl>` : ''}
-    ${skills.length ? skills.map(skill => {
-      const name = typeof skill === 'string' ? skill : skill.label ?? skill.name ?? skill.id;
-      const detail = [
-        [t('适用本体模块', 'Ontology modules'), skill.modules],
-        [t('输入', 'Inputs'), skill.inputTypes],
-        [t('输出', 'Outputs'), skill.outputTypes],
-        [t('可调用工具', 'Tools'), skill.tools],
-        [t('实际影响', 'Effects'), skill.sideEffects],
-      ].filter(([, values]) => arr(values).length);
-      return accordion(`skill:${agent.role}:${idOf(skill)}`,
-        `<strong>${esc(content(name))}</strong>${skill.enabled === false ? `<span>${t('已停用', 'Disabled')}</span>` : ''}`,
-        `${skill.description ? `<p>${esc(content(skill.description))}</p>` : ''}
-        ${detail.length ? `<dl class="properties">${detail.map(([label, values]) => `<dt>${label}</dt><dd>${esc(values.map(value => content(value)).join(' · '))}</dd>`).join('')}</dl>` : ''}`);
-    }).join('') : `<p class="empty-copy">${t('当前视图尚无可查看的技能。', 'No configured skills are visible in this view yet.')}</p>`}
-    ${native && (arr(native.skills).length || arr(native.toolsets).length) ? accordion(`hermes:${agent.role}`,
-      `<strong>${t('Hermes 日常能力', 'General Hermes capabilities')}</strong><span>${arr(native.skills).length} ${t('项技能', 'skills')} · ${arr(native.toolsets).length} ${t('组工具', 'toolsets')}</span>`,
-      `<div class="definitions">${[...arr(native.toolsets), ...arr(native.skills)].map(item => `<article><strong>${esc(content(item.label ?? item.name))}</strong>
-      ${item.configured === false ? `<small> · ${t('尚未配置', 'Setup required')}</small>` : ''}
-      ${item.description ? `<p>${esc(content(item.description))}</p>` : ''}</article>`).join('')}</div>`) : ''}
-    ${capabilities.length ? accordion(`capabilities:${agent.role}`, `<strong>${t('协作工具', 'Collaboration tools')}</strong><span>${capabilities.length}</span>`,
-      `<div class="capability-tags">${capabilities.map(item => `<span>${esc(content(item.label ?? item))}</span>`).join('')}</div>`) : ''}
+    ${skills.length ? skills.toSorted((a, b) => priority(b) - priority(a)).map(skill => accordion(`skill:${agent.role}:${skillId(skill)}`,
+      `<strong>${esc(skillTitle(skill, i18n))}</strong>${skill.enabled === false ? `<span>${t('已停用', 'Disabled')}</span>` : ''}`, skillDetails(skill, i18n))).join('')
+      : `<p class="empty-copy">${hasShared ? t('暂无专属技能。', 'No role-specific skills are visible.') : t('当前视图尚无可查看的技能。', 'No configured skills are visible in this view yet.')}</p>`}
+    ${toolsets.length || capabilities.length ? lensHeader(t('工具', 'Tools')) : ''}
+    ${toolsets.length ? toolsetAccordion(agent.role, toolsets.length, toolsets.map(item => `<article><strong>${esc(toolsetTitle(item, i18n))}</strong>
+      ${toolsetDetails(item, i18n)}</article>`).join(''), i18n) : ''}
+    ${capabilities.length ? referenceAccordion(agent.role, capabilities.map(item => referenceTitle(item, i18n)), i18n) : ''}
   </div>`;
 }
 
@@ -525,9 +607,13 @@ export function agentPanel(agent, state, settings, i18n) {
   const panel = settings.tabs?.[role] ?? 'chat';
   const own = state.owner === role && !settings.replay;
   const scoped = { ...settings, own };
+  const facilities = settings.facilities?.byRole?.[role] ?? roleFacilities(agent, settings.replay);
+  const { skills } = facilities;
+  const hasShared = hasFacilities(settings.facilities?.shared);
+  const skillNote = t(`${skills.length} 项 ${role} 专属技能`, `${skills.length} ${role} role-specific ${skills.length === 1 ? 'skill' : 'skills'}`);
   const status = statusOf(agent, state, own ? settings.chat : null, i18n);
   const views = { ontology: () => ontologyPanel(agent, state, scoped, i18n),
-    knowledge: () => knowledgePanel(agent, scoped, i18n), skills: () => skillsPanel(agent, state, scoped, i18n),
+    knowledge: () => knowledgePanel(agent, scoped, i18n), skills: () => skillsPanel(agent, scoped, facilities, i18n),
     authorization: () => authorizationPanel(agent, scoped, i18n), history: () => historyPanel(agent, state, scoped, i18n) };
   return `<section class="agent-panel ${roleClass(role)}" aria-labelledby="agent-title-${role}">
     <header class="agent-header">${avatar(role)}<div><h2 id="agent-title-${role}">${role}</h2>
@@ -535,7 +621,7 @@ export function agentPanel(agent, state, settings, i18n) {
       <span class="agent-status ${esc(status.tone)}" title="${esc(status.body)}"><i aria-hidden="true"></i>${esc(status.label)}</span>
     </header>
     <div class="agent-tabs" aria-label="${role} ${t('详情视图', 'details')}">
-      ${tabs.map(tab => `<button type="button" data-action="agent-tab" data-role="${role}" data-tab="${tab}" aria-pressed="${tab === panel}">${term(tab)}${tab === 'skills' && arr(agent.skills).length ? ` <small>${agent.skills.length}</small>` : ''}</button>`).join('')}
+      ${tabs.map(tab => `<button type="button" data-action="agent-tab" data-role="${role}" data-tab="${tab}" aria-pressed="${tab === panel}"${tab === 'skills' && hasShared ? ` title="${esc(skillNote)}" aria-label="${esc(`${term(tab)} · ${skillNote}`)}"` : ''}>${term(tab)}${tab === 'skills' && (skills.length || hasShared) ? ` <small>${skills.length}</small>` : ''}</button>`).join('')}
     </div>
     ${panel === 'chat' ? `<div data-chat-scroll="${role}" class="chat-scroll" aria-label="${role} ${t('对话', 'conversation')}" tabindex="0">${transcript(agent, state, own ? settings.chat : null, i18n)}</div>${own ? composer(role, scoped, i18n) : ''}`
       : `<div class="agent-lens" data-lens-scroll="${role}:${panel}">${views[panel]?.() ?? ''}</div>`}
