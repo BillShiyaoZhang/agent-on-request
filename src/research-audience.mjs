@@ -72,9 +72,11 @@ function sharedEvent(event) {
 }
 
 function publicTask(task, replay) {
-  const { id, type, status, mode, createdAt, checkpoints, result, mappings, ontology, error, ownerGoal } = task;
+  const { id, type, status, mode, createdAt, checkpoints, result, mappings, ontology, error, ownerGoal, origin, durationMinutes, timeWindow } = task;
   const progress = replay ? Object.fromEntries(Object.entries(checkpoints ?? {}).map(([role, value]) => [role, { status: value.status }])) : checkpoints;
-  return { id, type, status, mode, createdAt, checkpoints: progress, result, mappings, ...(replay ? {} : { ontology, error, ownerGoal }) };
+  return { id, type, status, mode, createdAt, checkpoints: progress, result, mappings,
+    ...(origin ? { origin: { kind: origin.kind, role: origin.role } } : {}), ...(type === 'schedule' ? { durationMinutes, timeWindow } : {}),
+    ...(replay ? {} : { ontology, error, ownerGoal }) };
 }
 
 function timelineOf(activity, messages, agents) {

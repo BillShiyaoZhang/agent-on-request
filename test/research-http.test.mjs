@@ -17,6 +17,59 @@ async function fixture(t, options = {}) {
 }
 const approvalInput = (request, decision = 'allow', fields) => ({ decision, expectedRevision: request.revision, expectedPayloadHash: request.payloadHash, ...(fields ? { fields } : {}) });
 
+test('only the live Hermes turn can admit a scoped collaboration from ordinary chat', async t => {
+  const keys = { Alice: 'explorer-alice-http-fixture-token', Bob: 'explorer-bob-http-fixture-token' };
+  let started;
+  const explorer = new Promise(resolve => { started = resolve; });
+  const { app, call } = await fixture(t, {
+    openControls: true, researchChatAgentCredentials: keys,
+    researchNative: { async run() { return { status: 'completed' }; } },
+    researchChatNative: { async run(context) {
+      started(context);
+      await new Promise(resolve => context.signal.addEventListener('abort', resolve, { once: true }));
+      return 'Stopped';
+    } }
+  });
+  const owner = (await call('/api/experience/workspaces', null, {})).data;
+  const path = `/api/research/workspaces/${owner.workspaceId}`;
+  const command = 'Ask Bob to find a one-hour discussion this week. Owner-only note: do not share my draft.';
+  const origin = { kind: 'agent', role: 'Alice', requestId: 'forged' };
+  assert.equal((await call(`${path}/tasks`, owner.token, { type: 'schedule', origin })).status, 422);
+  assert.equal((await call(`${path}/chat`, owner.token, { text: command, locale: 'en', requestId: 'owner-message' })).status, 202);
+  const run = await explorer;
+  assert.match(run.instructions, /agent-collaboration/);
+  const callback = '/api/research/chat-agent-tools';
+  const payload = { sessionId: run.sessionId, runId: 'run_chat_admission_fixture', name: 'collaboration_request',
+    arguments: { recipient: 'Bob', workflow: 'schedule', objective: 'Find one common hour', durationMinutes: 60,
+      timeWindow: { startDate: '2026-11-23', endDate: '2026-11-29' } } };
+  assert.equal((await call(callback, owner.token, payload)).status, 401);
+  assert.equal((await call(callback, keys.Bob, payload)).data.error.code, 'CHAT_AGENT_SCOPE');
+  assert.equal((await call(callback, keys.Alice, payload)).data.error.code, 'CHAT_RUN_NOT_READY');
+  run.onAdmitted(payload.runId);
+  assert.equal((await call(callback, keys.Alice, { ...payload, runId: 'run_stale' })).data.error.code, 'CHAT_AGENT_SCOPE');
+  assert.equal((await call(callback, keys.Alice, { ...payload, arguments: { ...payload.arguments, sender: 'Bob' } })).status, 422);
+  const admitted = await call(callback, keys.Alice, payload);
+  assert.equal(admitted.status, 200);
+  assert.equal(admitted.data.durationMinutes, 60);
+  assert.equal(admitted.data.timeWindow.startDate, '2026-11-23');
+  assert.equal((await call(callback, keys.Alice, payload)).data.taskId, admitted.data.taskId);
+  const child = { ...payload, sessionId: '20261126_164400_fixture' };
+  assert.equal((await call(callback, keys.Alice, child)).data.error.code, 'CHAT_RUN_NOT_READY');
+  run.onObserved({ runId: payload.runId, sessionId: child.sessionId });
+  assert.equal((await call(callback, keys.Alice, child)).data.taskId, admitted.data.taskId);
+  assert.equal((await call(callback, keys.Alice, { ...payload, sessionId: 'different_session' })).data.error.code, 'CHAT_AGENT_SCOPE');
+  assert.equal((await call(callback, keys.Alice, { ...payload, arguments: { ...payload.arguments, durationMinutes: 90 } })).status, 409);
+  const state = (await call(`${path}/audience`, owner.token)).data;
+  assert.equal(state.tasks.length, 1);
+  assert.deepEqual(state.tasks[0].origin, { kind: 'agent', role: 'Alice' });
+  const bobView = app.collaboration.view(app.collaboration.get(owner.workspaceId), 'Bob');
+  const received = bobView.activity.find(event => event.name === 'collaboration_request' && event.direction === 'incoming');
+  assert.equal(received.from, 'Alice');
+  assert(!JSON.stringify(bobView).includes('Owner-only note'));
+  await call(`${path}/end`, owner.token, {});
+  assert.equal((await call(callback, keys.Alice, payload)).data.error.code, 'CHAT_AGENT_SCOPE');
+});
+
 test('audience projection keeps Bob authority and private facts behind the owner boundary, and uses verified receipts', async t => {
   const { app, call } = await fixture(t, { openControls: true });
   const created = await call('/api/experience/workspaces', null, {});

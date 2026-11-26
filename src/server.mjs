@@ -92,11 +92,21 @@ export async function createDemoServer(options = {}) {
     nativeClient: options.researchNative, knowledge: options.researchKnowledge, agentTokens: options.researchAgentTokens,
     peerTransport: options.researchPeerTransport });
   let researchChat;
+  const chatAgentCredentials = options.researchChatAgentCredentials;
+  const chatAgentHashes = new Map();
   try {
+    if (chatAgentCredentials) {
+      const { Alice, Bob } = chatAgentCredentials;
+      requireThat(options.researchChatNative && options.researchNative && [Alice, Bob].every(key => typeof key === 'string' && /^[!-~]{16,512}$/.test(key)) && Alice !== Bob,
+        'CHAT_AGENT_CONFIG', 'Collaboration requires distinct explorer credentials and native research.', 503);
+      chatAgentHashes.set('Alice', digest(Alice));
+      chatAgentHashes.set('Bob', digest(Bob));
+    }
     await collaboration.init();
     if (options.researchChatNative) {
       const { createResearchChat } = await import('./research-chat.mjs');
-      researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false, nativeClient: options.researchChatNative });
+      researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false,
+        nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? { collaborate: admitChatCollaboration } : {}) });
       await researchChat.init();
     }
   } catch (error) { await Promise.allSettled([engine.close(), collaboration.close(), researchChat?.close()]); throw error; }
@@ -109,6 +119,18 @@ export async function createDemoServer(options = {}) {
   let modelUpdates = Promise.resolve();
   let replays;
   const probes = new Set();
+
+  async function admitChatCollaboration({ workspaceId, role, turn }, args) {
+    const { workflow, objective, recipient, durationMinutes, timeWindow } = args;
+    const admitted = await collaboration.start(workspaceId, {
+      type: workflow, mode: 'native', command: turn.input, locale: turn.locale, objective,
+      origin: { kind: 'agent', role, requestId: turn.admission_id }, durationMinutes, timeWindow
+    }, role);
+    const task = admitted.tasks.find(item => item.origin?.requestId === turn.admission_id && item.origin.role === role);
+    requireThat(task, 'CHAT_COLLABORATION_STATE', 'The accepted collaboration request has no task record.', 503);
+    return { taskId: task.id, recipient, workflow: task.type, status: task.status,
+      ...(task.type === 'schedule' ? { durationMinutes: task.durationMinutes, timeWindow: task.timeWindow } : {}) };
+  }
 
   function requireOperator(req) {
     const token = bearer(req); const expires = adminTokens.get(token);
@@ -141,7 +163,8 @@ export async function createDemoServer(options = {}) {
       if (req.method !== 'GET' && req.headers.origin) {
         requireThat(new URL(req.headers.origin).host === req.headers.host, 'ORIGIN', 'The request origin does not match.', 403);
       }
-      if (route === '/api/research/catalog' && req.method === 'GET') return json(res, { ...collaboration.catalog(), chatAvailable: Boolean(researchChat) });
+      if (route === '/api/research/catalog' && req.method === 'GET') return json(res, { ...collaboration.catalog(),
+        chatAvailable: Boolean(researchChat), chatCollaborationAvailable: Boolean(chatAgentHashes.size) });
       const replayRoute = /^\/api\/research\/replays(?:\/([a-z0-9-]+))?$/.exec(route);
       if (replayRoute && req.method === 'GET') {
         const recordings = await (replays ??= loadResearchReplays());
@@ -156,6 +179,13 @@ export async function createDemoServer(options = {}) {
       }
       if (route === '/api/research/agent-context' && req.method === 'GET') return json(res, collaboration.agentContext(bearer(req)));
       if (route === '/api/research/agent-tools' && req.method === 'POST') return json(res, await collaboration.agentTool(bearer(req), await body(req)));
+      if (route === '/api/research/chat-agent-tools' && req.method === 'POST') {
+        const credential = /^Bearer ([!-~]{16,512})$/.exec(req.headers.authorization ?? '')?.[1];
+        const supplied = digest(credential ?? '');
+        const role = [...chatAgentHashes].find(([, expected]) => timingSafeEqual(supplied, expected))?.[0];
+        requireThat(role, 'RESEARCH_CHAT_AGENT_AUTH', 'The chat agent credential is invalid.', 401);
+        return json(res, await researchChat.agentTool(role, await body(req)));
+      }
       const exhibitOwnerClaim = /^\/api\/experience\/workspaces\/([a-f0-9-]{36})\/bob$/.exec(route);
       const researchOwnerClaim = exhibitOwnerClaim ?? /^\/api\/admin\/research\/workspaces\/([a-f0-9-]{36})\/claim\/Bob$/.exec(route);
       if (researchOwnerClaim && req.method === 'POST') {
@@ -208,10 +238,12 @@ export async function createDemoServer(options = {}) {
         if (section === 'policy-candidates' && recordId && researchWorkspace[4] === 'decision' && req.method === 'POST') return json(res, await collaboration.decidePolicy(w.id, role, recordId, await body(req)));
         if (section === 'tasks' && req.method === 'POST' && !recordId) {
           requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Alice initiates this shared collaboration task.', 403);
-          await collaboration.start(w.id, await body(req)); return json(res, collaboration.view(w, role), 201);
+          const input = await body(req);
+          requireThat(!Object.hasOwn(input, 'origin') && !Object.hasOwn(input, 'objective'), 'RESEARCH_TASK_ORIGIN', 'Agent provenance is assigned by the service.', 422);
+          await collaboration.start(w.id, input, role); return json(res, collaboration.view(w, role), 201);
         }
         if (section === 'tasks' && recordId && researchWorkspace[4] === 'resume' && req.method === 'POST') {
-          requireThat(collaboration.task(w, recordId).type !== 'research_work' || collaboration.task(w, recordId).initiator === role, 'RESEARCH_PRIVATE_TASK', 'This task belongs to the other owner.', 403);
+          requireThat(collaboration.taskVisible(collaboration.task(w, recordId), role), 'RESEARCH_PRIVATE_TASK', 'This task belongs to the other owner.', 403);
           await body(req); await collaboration.resume(w.id, recordId); return json(res, collaboration.view(w, role));
         }
         if (section === 'decisions' && recordId && req.method === 'POST') return json(res, await collaboration.decide(w.id, role, recordId, await body(req)));
@@ -229,7 +261,8 @@ export async function createDemoServer(options = {}) {
             ? 'Planning in two local Hermes profiles with direct agent-comm delivery.' : 'Configured model planning; the session controller still enforces permissions.' },
           { id: 'replay', label: 'Replay', available: true, description: 'A synthetic reference trace; no messages or research records.' }
         ], live: status.live, openControls, consentVersion: 'research-v2', runtime: status,
-          collaboration: { url: '/research.html', audienceUrl: '/demo', nativeAvailable: Boolean(options.researchNative), chatAvailable: Boolean(researchChat) },
+          collaboration: { url: '/research.html', audienceUrl: '/demo', nativeAvailable: Boolean(options.researchNative),
+            chatAvailable: Boolean(researchChat), chatCollaborationAvailable: Boolean(chatAgentHashes.size) },
           ...(knowledge ? { knowledge: { provider: 'kg-plugin', persistent: true } } : {}) });
       }
       if (route === '/api/conditions/catalog' && req.method === 'GET') return json(res, { ...conditionCatalog(profiles.template), templateRevision: profiles.templateRevision });

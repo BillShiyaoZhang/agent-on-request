@@ -13,6 +13,7 @@ const labels = {
   schedule: ['约讨论', 'Find a time'],
   select_presentation: ['选报告', 'Choose a talk'],
   prepare_discussion: ['筹备讨论', 'Prepare a discussion'],
+  general: ['协作请求', 'Collaboration request'],
   research_work: ['研究任务', 'Research task'],
   chat: ['对话', 'Chat'],
   ontology: ['本体', 'Ontology'],
@@ -204,14 +205,48 @@ function statusOf(agent, state, chat, i18n) {
     requests: state.ownerState?.authorizations?.requests, policyCandidates: state.ownerState?.policyCandidates, lang });
 }
 
+function scheduleDate(value, lang) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(+date)
+    ? new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(date)
+    : '';
+}
+
+function scheduleScope({ durationMinutes, timeWindow } = {}, { lang, t }) {
+  const start = scheduleDate(timeWindow?.startDate, lang);
+  const end = scheduleDate(timeWindow?.endDate, lang);
+  const dates = start && end ? (start === end ? start : `${start} – ${end}`) : '';
+  return [Number.isSafeInteger(durationMinutes) && durationMinutes > 0 ? t(`${durationMinutes} 分钟`, `${durationMinutes} min`) : '',
+    dates, dates ? timeWindow.timeZone : ''].filter(Boolean).join(' · ');
+}
+
+const receivedCollaboration = entry => entry.kind === 'message' && entry.name === 'collaboration_request'
+  && entry.status === 'received' && ROLES.includes(entry.from) && ROLES.includes(entry.to);
+
 function activityLabel(entry, state, i18n) {
-  const { lang, content, t } = i18n;
+  const { lang, content, t, term } = i18n;
   if (entry.title || entry.label) return {
     title: content(entry.title ?? entry.label), body: content(entry.description ?? entry.body ?? entry.summary),
   };
   if (entry.kind === 'chat') return { title: t('Hermes 对话', 'Hermes conversation'), body: entry.text };
   const task = arr(state.tasks).find(item => item.id === entry.taskId);
-  return describeActivity(entry, { lang, task, conference: state.ownerState?.conference ?? state.conference });
+  if (receivedCollaboration(entry)) {
+    const details = entry.details ?? {};
+    const workflow = details.workflow ?? task?.type;
+    const schedule = workflow === 'schedule' ? scheduleScope({ ...task, ...details }, i18n) : '';
+    return {
+      title: t(`${entry.from} 助理请求 ${entry.to} 协作`, `${entry.from}’s agent requested help from ${entry.to}`),
+      body: [workflow && term(workflow), schedule,
+        t(`${entry.to} 按本方权限处理这条请求。`, `${entry.to} handles the request under its owner’s permissions.`)].filter(Boolean).join(' · '),
+    };
+  }
+  const narrative = describeActivity(entry, { lang, task, conference: state.ownerState?.conference ?? state.conference });
+  const meeting = entry.kind === 'result' ? (entry.details?.meeting ?? task?.result?.meeting) : null;
+  const date = scheduleDate(meeting?.date, lang);
+  if (!date || !meeting.time) return narrative;
+  return { ...narrative, body: t(`双方交换的空闲时间支持 ${date} ${meeting.time} 的讨论。`,
+    `The exchanged availability supports a discussion on ${date} at ${meeting.time}.`) };
 }
 
 function timelineLabel(entry, state, i18n) {
@@ -245,17 +280,23 @@ function eventBody(entry, state, i18n) {
 function transcript(agent, state, chat, i18n) {
   const { t, time } = i18n;
   const chatItems = arr(chat?.messages).map(message => ({ ...message, kind: 'chat' }));
-  const activity = arr(agent.activity).filter(entry => ['command', 'response', 'message', 'approval', 'result', 'chat'].includes(entry.kind));
+  const chatCommands = new Set(chatItems.filter(message => message.role === 'user').map(message => message.text));
+  const agentTasks = new Set(arr(state.tasks).filter(task => task.origin?.kind === 'agent').map(task => task.id));
+  const activity = arr(agent.activity).filter(entry => ['command', 'response', 'message', 'approval', 'result', 'chat'].includes(entry.kind)
+    && !(entry.kind === 'command' && agentTasks.has(entry.taskId) && chatCommands.has(entry.text)));
   const entries = [...activity, ...chatItems].sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
   if (!entries.length) return `<div class="chat-empty">${avatar(agent.role)}<p>${agent.role === 'Alice'
-    ? t('发条消息，或从一个场景开始。', 'Send a message or choose a scenario.')
+    ? t('输入你想做的事，或选一条示例提示。', 'Describe what you want to do, or use an example prompt.')
     : t('Bob 的对话与协作进展会显示在这里。', 'Bob’s conversation and collaboration updates appear here.')}</p></div>`;
   return entries.map(entry => {
     const source = entry.kind === 'chat' ? entry.role === 'user' : entry.kind === 'command';
+    const peerRequest = receivedCollaboration(entry);
     const body = eventBody(entry, state, i18n);
     const title = entry.kind === 'chat' || entry.kind === 'command' || entry.kind === 'response' ? '' : activityLabel(entry, state, i18n).title;
-    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}">
-      <div class="message-meta"><strong>${source ? t('主人', 'Owner') : esc(entry.from?.includes?.(':') ? agent.role : entry.from ?? agent.role)}</strong>
+    const author = source ? t('主人', 'Owner') : peerRequest ? t(`${entry.from} 助理`, `${entry.from}’s agent`)
+      : entry.from?.includes?.(':') ? agent.role : entry.from ?? agent.role;
+    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${peerRequest ? ' peer-request' : ''}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}">
+      <div class="message-meta"><strong>${esc(author)}</strong>
       ${entry.at ? `<time datetime="${esc(entry.at)}">${esc(time(entry.at))}</time>` : ''}</div>
       <div class="bubble">${title ? `<strong>${esc(title)}</strong>` : ''}${body ? `<p>${esc(body)}</p>` : ''}</div>
     </article>`;
@@ -265,12 +306,14 @@ function transcript(agent, state, chat, i18n) {
 function composer(role, settings, i18n) {
   const { t, term } = i18n;
   const scenario = settings.draftScenario;
+  const enabled = settings.chatAvailable && settings.chat?.available && settings.chat?.status !== 'running';
   return `<form class="composer" data-form="message">
-    ${scenario ? `<div class="composer-context"><span>${esc(term(scenario))}</span><button type="button" data-action="clear-scenario" aria-label="${t('清除场景提示', 'Clear scenario prompt')}">×</button></div>` : ''}
+    ${scenario ? `<div class="composer-context"><span>${t('示例提示', 'Example prompt')} · ${esc(term(scenario))}</span><button type="button" data-action="clear-scenario" aria-label="${t('清除示例提示', 'Clear example prompt')}">×</button></div>` : ''}
     <label class="sr-only" for="experience-message">${t('发消息给', 'Message')} ${role}</label>
     <div class="composer-field"><textarea id="experience-message" name="message" rows="2" maxlength="4000" required placeholder="${t('发消息给', 'Message')} ${role}…">${esc(settings.draft)}</textarea>
-      <button type="submit" class="send-button" aria-label="${t('发送消息', 'Send message')}" title="${t('发送消息', 'Send message')}" ${settings.busy || (!scenario && !settings.chat?.available) || (!scenario && settings.chat?.status === 'running') ? 'disabled' : ''}>↑</button></div>
-    ${!scenario && settings.chat?.available === false ? `<small>${t('自由对话需要连接 Hermes。', 'Free chat requires a Hermes connection.')}</small>` : ''}
+      <button type="submit" class="send-button" aria-label="${t('发送消息', 'Send message')}" title="${t('发送消息', 'Send message')}" ${settings.busy || !enabled ? 'disabled' : ''}>↑</button></div>
+    ${!settings.chatAvailable ? `<small>${t('Hermes 暂不可用，可以观看真实运行回放。', 'Hermes is unavailable. Recorded runs are still available.')}</small>`
+      : !settings.collaborationAvailable ? `<small>${t('Hermes 聊天可用，跨助理协作暂不可用。', 'Hermes chat is available. Agent collaboration is unavailable.')}</small>` : ''}
     ${settings.chat?.status === 'failed' && settings.chat.error ? `<small class="error-text">${esc(settings.chat.error.message)}</small>` : ''}
   </form>`;
 }
@@ -521,12 +564,20 @@ export function timeline(state, settings, i18n) {
   const all = arr(state.timeline).length ? state.timeline : arr(state.activity).filter(event => ['message', 'approval', 'result', 'checkpoint'].includes(event.kind));
   const activeTask = arr(state.tasks).findLast(task => ['running', 'needs_owner'].includes(task.status)) ?? arr(state.tasks).at(-1);
   const milestones = all.filter(event => event.taskId === activeTask?.id && ['message', 'approval', 'result'].includes(event.kind));
-  const visible = settings.showHistory ? all : (milestones.length ? milestones : all).slice(-8);
+  const recent = (milestones.length ? milestones : all).slice(-8);
+  const initiated = milestones.find(receivedCollaboration);
+  const visible = settings.showHistory ? all : initiated && !recent.includes(initiated) ? [initiated, ...recent.slice(-7)] : recent;
   const selected = settings.event;
   const eventLabel = selected ? timelineLabel(selected, state, i18n) : null;
+  const receipt = selected?.receipt ?? selected?.details?.receipt;
+  const receiptId = typeof receipt === 'string' ? receipt : receipt?.operationId ?? receipt?.id;
   const pendingBob = state.owner === 'Alice' && !settings.replay && statusOf(state.agents.Bob ?? { role: 'Bob' }, state, null, i18n).tone === 'approval';
+  const origin = activeTask?.origin;
+  const agentOrigin = origin?.kind === 'agent' && ROLES.includes(origin.role);
+  const scope = activeTask?.type === 'schedule' ? scheduleScope(activeTask, i18n) : '';
   return `<section class="timeline" aria-label="${t('协作时间线', 'Collaboration timeline')}">
-    <header><h2>${t('协作记录', 'Collaboration activity')}</h2>
+    <header><div><h2>${t('协作记录', 'Collaboration activity')}</h2>
+      ${agentOrigin || scope ? `<p class="collaboration-scope">${[agentOrigin ? t(`由 ${origin.role} 助理发起`, `Started by ${origin.role}’s agent`) : '', scope].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>
       <div class="actions">${all.length > visible.length || settings.showHistory ? `<button type="button" class="text-link" data-action="toggle-history">${settings.showHistory ? t('显示最近', 'Show recent') : t('查看全部', 'View all')}${!settings.showHistory ? ` (${all.length})` : ''}</button>` : ''}
         ${pendingBob ? `<a class="button secondary attention" href="${esc(settings.bobHref)}">${t('打开 Bob 主人视角', 'Open Bob’s owner view')} <span aria-hidden="true">→</span></a>` : ''}</div></header>
     ${visible.length ? `<ol data-timeline-scroll>${visible.map(event => {
@@ -535,14 +586,15 @@ export function timeline(state, settings, i18n) {
       const resolved = isPending && all.some(other => other.requestId && other.requestId === event.requestId && ['approved', 'denied'].includes(other.status));
       const tone = isPending && !resolved ? 'waiting' : event.status === 'denied' ? 'declined' : event.receipt || event.status === 'approved' ? 'verified' : 'recorded';
       const title = resolved ? t(`${event.role} 请求主人决定`, `${event.role} requested an owner decision`) : label.title;
+      const participants = receivedCollaboration(event) ? `${event.from} → ${event.to}` : event.role ?? event.from ?? '';
       return `<li><button type="button" class="${tone}" data-action="event" data-id="${esc(event.id)}" ${selected?.id === event.id ? 'aria-current="true"' : ''}>
         <span class="timeline-dot" aria-hidden="true">${tone === 'waiting' ? '!' : tone === 'declined' ? '×' : tone === 'verified' ? '✓' : '·'}</span><span>
-          <strong>${esc(title)}</strong><small>${esc(event.role ?? event.from ?? '')}${event.at ? ' · ' + esc(time(event.at)) : ''}</small></span>
+          <strong>${esc(title)}</strong><small>${esc(participants)}${event.at ? ' · ' + esc(time(event.at)) : ''}</small></span>
         </button></li>`;
     }).join('')}</ol>` : `<p class="empty-copy">${t('交换定义、主人决定和交付回执会依次出现在这里。', 'Exchanged definitions, owner decisions and delivery receipts appear here in order.')}</p>`}
     ${selected ? `<article class="event-inspection"><div><h3>${esc(eventLabel.title)}</h3><button type="button" class="text-link" data-action="clear-event">${t('返回实时视图', 'Return to current view')}</button></div>
       <p>${esc(eventBody(selected, state, i18n))}</p>
-      ${selected.receipt || selected.details?.receipt ? `<p class="receipt-line">✓ ${t('已核验回执', 'Verified receipt')} ${esc(selected.receipt?.id ?? selected.details?.receipt?.id ?? selected.receipt ?? '')}</p>` : ''}
+      ${receipt ? `<p class="receipt-line">✓ ${t('已核验回执', 'Verified receipt')} ${esc(receiptId)}</p>` : ''}
       ${arr(selected.details?.fields ?? selected.fields).length ? `<div class="capability-tags">${arr(selected.details?.fields ?? selected.fields).map(field => `<span>${esc(term(field))}</span>`).join('')}</div>` : ''}</article>` : ''}
   </section>`;
 }

@@ -15,6 +15,9 @@ HOME = Path("/opt/data")
 SEED = Path("/workspace/seed")
 KEY = Path("/run/demo-gateway-auth/key")
 ENTRYPOINT = "/opt/hermes/docker/entrypoint-dispatch.sh"
+EXPLORER_FILES = Path("/opt/demo-explorer")
+COLLABORATION = "agent-collaboration"
+PREVIOUS_WORKSPACE_EVIDENCE = "f28696a8da6e79c5f0b050104409fa33e2ce3b2ba3f9be586e9e2ca67b5a115b"
 
 
 def private_file(path, owner):
@@ -41,11 +44,42 @@ def initialize_skills(role, owner):
         if not destination.exists():
             destination.write_bytes(source)
             private_file(destination, owner)
-    extra = folder / "workspace-evidence" / "SKILL.md"
-    extra.parent.mkdir(exist_ok=True)
-    if not extra.exists():
-        extra.write_bytes(Path("/opt/demo-explorer/workspace-evidence.md").read_bytes())
-        private_file(extra, owner)
+    for name in ("workspace-evidence", COLLABORATION):
+        extra = folder / name / "SKILL.md"
+        extra.parent.mkdir(exist_ok=True)
+        if extra.is_symlink() or extra.parent.is_symlink():
+            raise ValueError("Unexpected explorer skill path")
+        if not extra.exists() or (name == "workspace-evidence"
+                                  and hashlib.sha256(extra.read_bytes()).hexdigest() == PREVIOUS_WORKSPACE_EVIDENCE):
+            extra.write_bytes((EXPLORER_FILES / f"{name}.md").read_bytes())
+            private_file(extra, owner)
+
+
+def configure_collaboration(config, owner):
+    folder = HOME / "plugins" / COLLABORATION
+    if folder.parent.is_symlink() or folder.is_symlink():
+        raise ValueError("Unexpected explorer plugin path")
+    folder.mkdir(parents=True, exist_ok=True)
+    files = {
+        "__init__.py": (EXPLORER_FILES / "collaboration-tool.py").read_bytes(),
+        "plugin.yaml": b"name: agent-collaboration\nversion: 1.0.0\ndescription: Start scoped collaboration from an owner conversation.\n",
+    }
+    for name, content in files.items():
+        destination = folder / name
+        if destination.is_symlink():
+            raise ValueError("Unexpected explorer plugin file path")
+        if not destination.exists() or destination.read_bytes() != content:
+            destination.write_bytes(content)
+            private_file(destination, owner)
+
+    changed = False
+    for section, key in (("plugins", "enabled"), ("platform_toolsets", "api_server"),
+                         ("known_plugin_toolsets", "api_server"), ("skills", "auto_load")):
+        items = config.setdefault(section, {}).setdefault(key, [])
+        if COLLABORATION not in items:
+            items.append(COLLABORATION)
+            changed = True
+    return changed
 
 
 def configure(role, key, owner):
@@ -65,7 +99,8 @@ def configure(role, key, owner):
         if values.get(name) != value:
             save_env_value(name, value)
             private_file(env_path, owner)
-    if not config_path.exists():
+    is_new_profile = not config_path.exists()
+    if is_new_profile:
         saved.update({
             "model": {"provider": "minimax-cn", "default": "MiniMax-M3.1-Flash"},
             "platform_toolsets": {"api_server": ["todo", "skills", "web", "vision"]},
@@ -75,9 +110,11 @@ def configure(role, key, owner):
             "skills": {"write_approval": True, "auto_load": ["workspace-evidence"], "inline_shell": False},
             "agent": {"api_max_retries": 1, "background_review": {"enabled": False}},
         })
+    initialize_skills(role, owner)
+    collaboration_changed = configure_collaboration(saved, owner)
+    if is_new_profile or collaboration_changed:
         save_config(saved, strip_defaults=False)
         private_file(config_path, owner)
-    initialize_skills(role, owner)
     return gateway_key
 
 
@@ -91,7 +128,7 @@ def main():
     owner = pwd.getpwnam("hermes")
     # Initialize Hermes as its runtime owner. Stock s6 skips recursive ownership
     # repair when the volume's top directory already belongs to Hermes.
-    for folder in (HOME, HOME / "logs", HOME / "skills", HOME / "skills" / "research",
+    for folder in (HOME, HOME / "logs", HOME / "skills", HOME / "skills" / "research", HOME / "plugins",
                    HOME / "sessions", HOME / "memories", HOME / "image_cache", HOME / "audio_cache"):
         folder.mkdir(exist_ok=True)
         if folder.is_symlink():

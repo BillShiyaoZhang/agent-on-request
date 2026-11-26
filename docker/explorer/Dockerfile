@@ -3,9 +3,13 @@ FROM nousresearch/hermes-agent:v0.22.7
 COPY docker/explorer/configure-profile.py /opt/hermes/configure-explorer-profile.py
 COPY docker/hermes/healthcheck.py /opt/hermes/demo-healthcheck.py
 COPY docker/explorer/workspace-evidence.md /opt/demo-explorer/workspace-evidence.md
+COPY docker/explorer/agent-collaboration.md /opt/demo-explorer/agent-collaboration.md
+COPY docker/explorer/collaboration-tool.py /opt/demo-explorer/collaboration-tool.py
+COPY docker/explorer/bind-collaboration-turn.py /opt/demo-explorer/bind-collaboration-turn.py
 # The pinned gateway handler supplies a keyword absent from its skills catalog.
 RUN mkdir -p /opt/hermes/demo-empty-bundled-plugins \
-    && sed -i 's/skip_disabled=False, include_editorial=True/skip_disabled=False/' /opt/hermes/gateway/platforms/api_server.py
+    && sed -i 's/skip_disabled=False, include_editorial=True/skip_disabled=False/' /opt/hermes/gateway/platforms/api_server.py \
+    && /opt/hermes/.venv/bin/python /opt/demo-explorer/bind-collaboration-turn.py
 
 ENV API_SERVER_ENABLED=true \
     API_SERVER_HOST=0.0.0.0 \

@@ -163,6 +163,7 @@ services:
     <<: *explorer
     environment:
       DEMO_HERMES_ROLE: Alice
+      DEMO_COLLABORATION_GATEWAY_URL: http://demo:4331
     networks:
       alice_explore_link:
       alice_explore_egress:
@@ -176,6 +177,7 @@ services:
     <<: *explorer
     environment:
       DEMO_HERMES_ROLE: Bob
+      DEMO_COLLABORATION_GATEWAY_URL: http://demo:4331
     networks:
       bob_explore_link:
       bob_explore_egress:

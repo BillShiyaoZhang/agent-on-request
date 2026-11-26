@@ -62,6 +62,7 @@ try {
   }])) }) : undefined;
   app = await createDemoServer({ host: '127.0.0.1', port: Number(process.env.DEMO_PORT || 4327),
     directory: path.join(root, '.data', workspace), openControls: true, ...hermesOptions, researchChatNative, knowledge, researchKnowledge, researchPeerTransport, nativeInterfaces,
+    ...(researchNative && researchChatNative ? { researchChatAgentCredentials: { Alice: chatEndpoints.alice.apiKey, Bob: chatEndpoints.bob.apiKey } } : {}),
     minimaxApiKey: '', environmentApiKey: useHermes ? '' : process.env.MINIMAX_TOKEN_PLAN_KEY ?? '' });
   const address = await app.listen();
   console.log(`Demo ready: http://127.0.0.1:${address.port}`);

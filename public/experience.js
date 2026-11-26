@@ -149,7 +149,7 @@ function replayBar(i18n) {
       <button type="button" data-action="next" aria-label="${t('下一步', 'Next step')}" ${ui.cursor >= max ? 'disabled' : ''}>›</button>
       <label class="sr-only" for="replay-position">${t('回放进度', 'Replay position')}</label>
       <input id="replay-position" type="range" min="0" max="${max}" value="${ui.cursor}" aria-valuetext="${ui.cursor + 1} / ${max + 1}"><span>${ui.cursor + 1}<small> / ${max + 1}</small></span></div>` : ''}
-    <button type="button" class="button secondary" data-action="try-recording" ${ui.busy ? 'disabled' : ''}>${t('现场试试', 'Try it live')} <span aria-hidden="true">↗</span></button>
+    ${ui.catalog?.chatCollaborationAvailable ? `<button type="button" class="button secondary" data-action="try-recording" ${ui.busy ? 'disabled' : ''}>${t('现场试试', 'Try it live')} <span aria-hidden="true">↗</span></button>` : ''}
   </section>
   ${ui.replay ? `<ol class="replay-milestones" aria-label="${t('录制中的关键步骤', 'Milestones in the recording')}">
     ${ui.replay.frames.map((frame, index) => `<li><button type="button" data-action="frame" data-id="${index}" ${ui.cursor === index ? 'aria-current="step"' : ''}>
@@ -161,19 +161,21 @@ function workbench(state, i18n) {
   const { t, term, content } = i18n;
   const task = currentTask(state);
   const selected = findEvent(state, ui.eventId);
-  const settings = { ...ui, event: selected, replay: ui.replayMode, bobHref: url('/demo/bob', ui.id, ui.eventId) };
+  const chatAvailable = ui.catalog?.chatAvailable === true;
+  const collaborationAvailable = ui.catalog?.chatCollaborationAvailable === true;
+  const settings = { ...ui, chatAvailable, collaborationAvailable, event: selected, replay: ui.replayMode, bobHref: url('/demo/bob', ui.id, ui.eventId) };
   const approvals = approvalPanel(state, settings, i18n);
   const emptyAgent = person => ({ role: person, field: '', activity: [], knowledge: { nodes: [], edges: [] } });
   const renderAgent = person => agentPanel(state.agents?.[person] ?? emptyAgent(person), state, settings, i18n);
   const headTitle = ui.replayMode ? content(ui.replay?.title) || t('真实运行回放', 'Recorded run')
-    : ui.draftScenario ? term(ui.draftScenario) : task?.type && task.type !== 'research_work' ? term(task.type) : t('协作演示', 'Collaboration demo');
+    : task?.type && task.type !== 'research_work' ? term(task.type) : t('协作演示', 'Collaboration demo');
   if (view === 'bob') return `<section class="workbench-head"><h1>${t('Bob 主人视角', 'Bob’s owner view')}</h1></section>
-    <div class="workbench-grid owner-grid">${renderAgent('Bob')}${approvals || `<aside class="owner-aside">${timeline(state, settings, i18n)}</aside>`}</div>`;
+    <div class="workbench-grid owner-grid">${renderAgent('Bob')}<div class="owner-aside${approvals ? ' has-approval' : ''}">${approvals}${timeline(state, settings, i18n)}</div></div>`;
   return `<section class="workbench-head"><h1>${esc(headTitle)}</h1>
     <div class="mode-switch" role="group" aria-label="${t('演示模式', 'Demo mode')}">
       <button type="button" data-action="live" aria-pressed="${!ui.replayMode}" ${ui.busy ? 'disabled' : ''}>${t('现场运行', 'Live')}</button>
       <button type="button" data-action="replay" aria-pressed="${ui.replayMode}" ${ui.busy ? 'disabled' : ''}>${t('回放', 'Replay')}</button></div>
-    ${!ui.replayMode ? `<div class="scenario-pick" role="group" aria-label="${t('选择任务', 'Choose a scenario')}">
+    ${!ui.replayMode && collaborationAvailable ? `<div class="scenario-pick" role="group" aria-label="${t('示例提示', 'Example prompts')}">
       ${SCENARIOS.map(scenario => `<button type="button" data-action="scenario" data-id="${scenario}" aria-pressed="${ui.draftScenario === scenario}">${term(scenario)}</button>`).join('')}
       <button type="button" data-action="explore" aria-pressed="${!ui.draftScenario}">${t('自由探索', 'Explore freely')}</button></div>` : ''}
   </section>
@@ -550,15 +552,11 @@ main.addEventListener('submit', event => {
       await refresh(true);
     });
   }
-  if (form.dataset.form === 'message' && !ui.replayMode) {
+  if (form.dataset.form === 'message' && !ui.replayMode && ui.catalog?.chatAvailable && ui.chat?.available && ui.chat?.status !== 'running') {
     const text = String(data.get('message') ?? '').trim();
     if (!text) return;
     void run(async () => {
-      if (ui.draftScenario && role === 'Alice') {
-        await api(`${base()}/commands`, { text, type: ui.draftScenario, mode: ui.catalog?.nativeAvailable ? 'native' : 'controlled', locale: ui.lang });
-      } else {
-        await api(`${base()}/chat`, { text, locale: ui.lang, requestId: crypto.randomUUID() });
-      }
+      await api(`${base()}/chat`, { text, locale: ui.lang, requestId: crypto.randomUUID() });
       ui.draft = '';
       ui.draftScenario = '';
       ui.eventId = null;

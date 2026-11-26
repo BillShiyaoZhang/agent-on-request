@@ -159,6 +159,7 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .from-owner .bubble { border-radius: .9rem .9rem .27rem .9rem; background: #eeece4; }
 .bob .from-owner .bubble { background: #dce4d5; }
 .chat-approval .bubble { background: var(--amber-soft); }
+.peer-request .bubble { border-inline-start: 2px solid var(--role-color); }
 .bubble p { white-space: pre-wrap; }
 .bubble strong + p { margin-top: .25rem; }
 .composer { margin-top: auto; padding: .65rem 1.15rem 1rem; }
@@ -236,6 +237,7 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .timeline { border-top: 1px solid var(--rule); margin-block: 1.1rem 1.75rem; padding-block: .75rem 0; }
 .timeline > header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin-bottom: .68rem; }
 .timeline > header h2 { font: 700 1.28rem/1.2 var(--serif); }
+.collaboration-scope { color: var(--muted); font-size: .78rem; margin-top: .2rem; overflow-wrap: anywhere; }
 .timeline > ol { list-style: none; display: flex; gap: .55rem; overflow-x: auto; scrollbar-width: thin; padding: .25rem .23rem .65rem; }
 .timeline > ol li { min-width: 165px; flex: 1 0 170px; position: relative; }
 .timeline > ol li + li::before { content: ""; width: .82rem; border-top: 1px solid var(--rule); position: absolute; top: .85rem; left: -.69rem; z-index: -1; }
@@ -255,7 +257,7 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .resume-line { margin-top: 1rem; display: flex; align-items: center; gap: .78rem; color: var(--amber); }
 
 .approval-panel { display: grid; gap: 1.05rem; margin-block: 1rem; }
-.owner-grid > .approval-panel { margin: 0 0 1.6rem; }
+.owner-aside > .approval-panel { margin: 0 0 1.6rem; }
 .owner-grid .timeline { margin-top: 0; }
 .approval-sheet { padding: .9rem 1.1rem; background: var(--paper-light); border-radius: .85rem; }
 .owner-grid .approval-sheet { background: transparent; padding-inline: 0; }
@@ -315,7 +317,7 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
   .agent-panel { min-height: 0; }
   .agent-lens { height: auto; max-height: 630px; }
   .chat-scroll { height: 300px; }
-  .owner-grid .approval-panel { grid-row: 1; }
+  .owner-grid .owner-aside.has-approval { grid-row: 1; }
   .owner-grid .approval-sheet { background: var(--paper-light); padding: .85rem; }
   .scenario-pick { padding-left: 0; border-left: 0; }
   .workbench-head { padding-block: 1.35rem .95rem; }

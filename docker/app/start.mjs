@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
+import { createServer as createHttpServer, request as httpRequest } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
 
@@ -13,12 +14,34 @@ function forward(listenHost, listenPort, targetHost, targetPort) {
   }).listen(listenPort, listenHost);
 }
 
+function forwardChatTool(listenHost) {
+  const callback = '/api/research/chat-agent-tools';
+  return createHttpServer({ requestTimeout: 30000 }, (incoming, answer) => {
+    if (incoming.method !== 'POST' || incoming.url !== callback) {
+      answer.writeHead(404).end(); return;
+    }
+    const upstream = httpRequest({ host: '127.0.0.1', port: 4327, path: callback, method: 'POST', headers: {
+      Authorization: incoming.headers.authorization ?? '', 'Content-Type': incoming.headers['content-type'] ?? ''
+    } }, reply => {
+      answer.writeHead(reply.statusCode, { 'Content-Type': reply.headers['content-type'] ?? 'application/json', 'Cache-Control': 'no-store' });
+      reply.pipe(answer);
+    });
+    upstream.setTimeout(25000, () => upstream.destroy());
+    upstream.on('error', () => {
+      if (answer.headersSent) answer.destroy();
+      else answer.writeHead(502).end();
+    });
+    incoming.on('aborted', () => upstream.destroy());
+    incoming.pipe(upstream);
+  }).listen(4331, listenHost);
+}
+
 // The browser listener lives on the ingress interface, away from the role links.
 // The demo and both gateway clients keep their numeric-loopback contracts.
 const interfaces = networkInterfaces();
 const address = name => interfaces[name]?.find(entry => entry.family === 'IPv4')?.address;
-const [ingress, aliceLink, bobLink] = ['eth0', 'eth1', 'eth2'].map(address);
-if (!ingress || !aliceLink || !bobLink) throw new Error('The Docker demo requires dedicated ingress and research links.');
+const [ingress, aliceLink, bobLink, aliceChatLink, bobChatLink] = ['eth0', 'eth1', 'eth2', 'eth3', 'eth4'].map(address);
+if (!ingress || !aliceLink || !bobLink || !aliceChatLink || !bobChatLink) throw new Error('The Docker demo requires dedicated ingress, research and chat links.');
 const [aliceKey, bobKey] = await Promise.all(['alice', 'bob'].map(async role => {
   const key = (await readFile(`/run/demo-gateway-auth/${role}/key`, 'utf8')).trim();
   if (!/^[!-~]{16,512}$/.test(key)) throw new Error(`Invalid ${role} gateway key file.`);
@@ -50,6 +73,8 @@ const servers = [
   // The protected assignment API listens only on the two research links.
   forward(aliceLink, 4330, '127.0.0.1', 4327),
   forward(bobLink, 4330, '127.0.0.1', 4327),
+  forwardChatTool(aliceChatLink),
+  forwardChatTool(bobChatLink),
   forward('127.0.0.1', 8643, 'hermes-alice', 8642),
   forward('127.0.0.1', 8644, 'hermes-bob', 8642),
   forward('127.0.0.1', 8645, 'explore-alice', 8642),

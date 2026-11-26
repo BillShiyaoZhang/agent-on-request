@@ -6,6 +6,7 @@ const roles = ['Alice', 'Bob'];
 const running = new Set(['queued', 'started', 'running', 'stopping']);
 const terminal = new Set(['completed', 'failed', 'cancelled', 'interrupted', 'incomplete']);
 const runIdentifier = /^run_[A-Za-z0-9_-]{1,160}$/;
+const sessionIdentifier = /^[A-Za-z0-9_-]{1,160}$/;
 
 export function createHermesChatClient({ endpoints, fetchImpl = fetch, timeoutMs = 180_000, pollIntervalMs = 350 } = {}) {
   const profiles = Object.fromEntries(roles.map(role => [role, resolveHermesEndpoint(endpoints?.[role.toLowerCase()], role)]));
@@ -61,7 +62,7 @@ export function createHermesChatClient({ endpoints, fetchImpl = fetch, timeoutMs
     };
   }
 
-  async function run({ role, sessionId, requestId, text, instructions, runId, signal, onAdmitted }) {
+  async function run({ role, sessionId, requestId, text, instructions, runId, signal, onAdmitted, onObserved }) {
     const deadline = AbortSignal.timeout(timeoutMs);
     const combined = AbortSignal.any([signal, deadline]);
     try {
@@ -76,6 +77,9 @@ export function createHermesChatClient({ endpoints, fetchImpl = fetch, timeoutMs
       while (true) {
         const result = await request(role, `/v1/runs/${runId}`, { signal: combined });
         invariant(result.run_id === runId, 'HERMES_CHAT_TRANSPORT', 'Hermes returned a different chat run.', 502);
+        if (typeof result.session_id === 'string' && sessionIdentifier.test(result.session_id)) {
+          onObserved?.({ runId, sessionId: result.session_id });
+        }
         if (terminal.has(result.status)) {
           invariant(result.status === 'completed' && result.completed !== false && !result.partial && !result.interrupted && !result.error
             && typeof result.output === 'string' && result.output.trim(),
