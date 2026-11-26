@@ -27,6 +27,7 @@ tool = load("collaboration-tool")
 profile = load("configure-profile")
 SESSION = "demo-chat-32e269c2-2dd1-41ea-941d-3093047a8a23"
 RUN = "run_7499ff55826d45d389370139fe025880"
+TASK = "340ec3cd-8683-47ce-92e0-a2e7dcca4ab5"
 REQUEST = {"recipient": "Bob", "outcome": "shared_time", "objective": "Find one hour this week.",
            "durationMinutes": 60, "timeWindow": {"relativeWeek": "this_week"}}
 INQUIRY = {"recipient": "Bob", "objective": "Ask what Bob can help with.", "outcome": "capabilities"}
@@ -117,8 +118,9 @@ class CollaborationToolTests(unittest.TestCase):
                          {"recipient", "outcome", "objective", "durationMinutes", "timeWindow"})
         self.assertEqual(collaboration["schema"]["parameters"]["required"], ["recipient", "objective", "outcome"])
         self.assertEqual(set(registrations["skill_action"]["schema"]["parameters"]["properties"]), {"skill", "action"})
-        self.assertEqual(set(registrations), {"collaboration_request", "skill_action",
-                                                  "owner_authorization_list", "workspace_skills", "workspace_skill_view"})
+        self.assertEqual(set(registrations), {"collaboration_request", "collaboration_status", "skill_action",
+                                             "owner_authorization_list", "workspace_skills", "workspace_skill_view"})
+        self.assertEqual(registrations["collaboration_status"]["schema"]["parameters"], tool.STATUS_PARAMETERS)
         self.assertEqual(registrations["owner_authorization_list"]["schema"]["parameters"], tool.NO_ARGUMENTS)
         context.register_hook.assert_called_once_with("pre_tool_call", tool._pre_tool_call)
         general = {"recipient": "Bob", "objective": "Compare experience with two approaches", "outcome": "general"}
@@ -150,13 +152,55 @@ class CollaborationToolTests(unittest.TestCase):
     @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
     @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
     @patch.object(tool, "_submit", return_value={"owner": "Alice", "entries": []})
-    def test_workspace_skill_action_accepts_only_names_and_the_current_run(self, submit, _turn_identity, _configuration):
+    def test_workspace_skill_action_forwards_arguments_with_current_run_for_service_validation(self, submit, identity, _configuration):
         action = {"skill": "coordinate-calendar", "action": "read-calendar"}
-        self.assertEqual(json.loads(tool._action({**action, "owner": "Bob"}))["error"]["code"], "CHAT_COLLABORATION_INPUT")
         self.assertEqual(json.loads(tool._action(action))["owner"], "Alice")
         submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
             "sessionId": SESSION, "runId": RUN, "name": "skill_action", "arguments": action,
         })
+        for args, code in (({**action, "owner": "Bob"}, "CHAT_SKILL_INPUT"),
+                           ({"skill": "coordinate-calendar", "action": "task_status"}, "CHAT_SKILL_SCOPE"),
+                           ([], "CHAT_SKILL_INPUT")):
+            submit.reset_mock()
+            submit.return_value = tool._error(code, "Call collaboration_status to check progress.")
+            rejected = json.loads(tool._action(args))["error"]
+            self.assertEqual(rejected["code"], code)
+            self.assertIn("collaboration_status", rejected["message"])
+            self.assertIs(rejected["retryable"], False)
+            submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
+                "sessionId": SESSION, "runId": RUN, "name": "skill_action", "arguments": args,
+            })
+        submit.return_value = tool._error("WORKSPACE_SKILL_SCOPE", "Unavailable")
+        unavailable = json.loads(tool._action({"skill": "coordinate-calendar", "action": "find-overlap"}))["error"]
+        self.assertEqual(unavailable["code"], "WORKSPACE_SKILL_SCOPE")
+        self.assertIn("collaboration_status", unavailable["message"])
+        self.assertIs(unavailable["retryable"], False)
+        submit.reset_mock()
+        identity.return_value = ("", RUN)
+        self.assertEqual(json.loads(tool._action([]))["error"]["code"], "CHAT_AGENT_SCOPE")
+        submit.assert_not_called()
+
+    @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
+    @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))
+    @patch.object(tool, "_submit", return_value={"taskId": TASK, "status": "running"})
+    def test_collaboration_status_accepts_only_an_optional_task_id(self, submit, identity, _configuration):
+        for invalid in ({"taskId": None}, {"taskId": "task-123"}, {"taskId": TASK, "owner": "Bob"},
+                        {"sessionId": SESSION}, {"runId": RUN}, {"resume": True}):
+            error = json.loads(tool._status(invalid))["error"]
+            self.assertEqual(error["code"], "CHAT_STATUS_INPUT")
+            self.assertIs(error["retryable"], False)
+        submit.assert_not_called()
+        self.assertIsNone(tool._pre_tool_call(tool_name="collaboration_status"))
+        for arguments in ({}, {"taskId": TASK}):
+            submit.reset_mock()
+            self.assertEqual(json.loads(tool._status(arguments)), {"taskId": TASK, "status": "running"})
+            submit.assert_called_once_with("http://demo:4331", "credential-for-role", {
+                "sessionId": SESSION, "runId": RUN, "name": "collaboration_status", "arguments": arguments,
+            })
+        submit.reset_mock()
+        identity.return_value = ("", RUN)
+        self.assertEqual(json.loads(tool._status({}))["error"]["code"], "CHAT_AGENT_SCOPE")
+        submit.assert_not_called()
 
     @patch.object(tool, "_configuration", return_value=("http://demo:4331", "Alice", "credential-for-role"))
     @patch.object(tool, "_turn_identity", return_value=(SESSION, RUN))

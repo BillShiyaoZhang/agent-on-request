@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoServer } from '../src/server.mjs';
 import { researchAudienceState } from '../src/research-audience.mjs';
+import { normalizeResearchTimeWindow, resolveChatScheduleWindow } from '../src/research-schedule.mjs';
 
 async function fixture(t, options = {}) {
   const app = await createDemoServer({ port: 0, host: '127.0.0.1', adminPin: 'research-http-test-pin', persist: false, minimaxApiKey: '', ...options });
@@ -21,6 +22,7 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   const keys = { Alice: 'explorer-alice-http-fixture-token', Bob: 'explorer-bob-http-fixture-token' };
   let started;
   const explorer = new Promise(resolve => { started = resolve; });
+  const stopped = Promise.withResolvers();
   const { app, call } = await fixture(t, {
     openControls: true, researchChatAgentCredentials: keys,
     researchNative: { async run() { return { status: 'completed' }; } },
@@ -28,7 +30,7 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
       started(context);
       await new Promise(resolve => context.signal.addEventListener('abort', resolve, { once: true }));
       return 'Stopped';
-    } }
+    }, async stop() { stopped.resolve(); } }
   });
   const owner = (await call('/api/experience/workspaces', null, {})).data;
   const path = `/api/research/workspaces/${owner.workspaceId}`;
@@ -78,17 +80,24 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   assert.equal(app.collaboration.get(owner.workspaceId).tasks.length, 0);
   assert.equal((await call(callback, keys.Alice, { ...payload, runId: 'run_stale' })).data.error.code, 'CHAT_AGENT_SCOPE');
   assert.equal((await call(callback, keys.Alice, { ...payload, arguments: { ...payload.arguments, sender: 'Bob' } })).status, 422);
-  const admitted = await call(callback, keys.Alice, payload);
-  assert.equal(admitted.status, 200);
-  assert.equal(admitted.data.durationMinutes, 60);
-  assert.equal(admitted.data.timeWindow.startDate, '2026-11-23');
-  assert.equal((await call(callback, keys.Alice, payload)).data.taskId, admitted.data.taskId);
-  const child = { ...payload, sessionId: '20261126_164400_fixture' };
+  const status = { ...payload, name: 'collaboration_status', arguments: {} };
+  const child = { ...status, sessionId: '20261126_164400_fixture' };
   assert.equal((await call(callback, keys.Alice, child)).data.error.code, 'CHAT_RUN_NOT_READY');
   run.onObserved({ runId: payload.runId, sessionId: child.sessionId });
-  assert.equal((await call(callback, keys.Alice, child)).data.taskId, admitted.data.taskId);
-  assert.equal((await call(callback, keys.Alice, { ...payload, sessionId: 'different_session' })).data.error.code, 'CHAT_AGENT_SCOPE');
-  assert.equal((await call(callback, keys.Alice, { ...payload, arguments: { ...payload.arguments, durationMinutes: 90 } })).status, 409);
+  assert.deepEqual((await call(callback, keys.Alice, child)).data, { task: null });
+  assert.equal((await call(callback, keys.Alice, { ...child, arguments: { owner: 'Bob' } })).status, 422);
+  assert.equal((await call(callback, keys.Alice, { ...status, sessionId: 'different_session' })).data.error.code, 'CHAT_AGENT_SCOPE');
+  const admitted = await call(callback, keys.Alice, { ...payload, sessionId: child.sessionId });
+  assert.equal(admitted.status, 200);
+  assert.equal(admitted.data.durationMinutes, 60);
+  await stopped.promise;
+  assert.equal((await call(callback, keys.Alice, payload)).data.error.code, 'CHAT_AGENT_SCOPE');
+  const chat = (await call(`${path}/chat`, owner.token)).data;
+  assert.equal(chat.status, 'idle');
+  const now = Date.parse(chat.messages.find(message => message.id === 'owner-message:user').at);
+  assert.deepEqual(admitted.data.timeWindow, normalizeResearchTimeWindow({ relativeWeek: 'this_week' }, { now }));
+  assert.equal(chat.messages.at(-1).phase, 'accepted');
+  assert.equal(chat.messages.at(-1).taskId, admitted.data.taskId);
   const state = (await call(`${path}/audience`, owner.token)).data;
   assert.equal(state.tasks.length, 1);
   assert.deepEqual(state.tasks[0].origin, { kind: 'agent', role: 'Alice' });
@@ -132,14 +141,86 @@ test('ordinary chat admits a typed capability inquiry with an authenticated send
   const admitted = await call(callback, keys.Alice, inquiry);
   assert.equal(admitted.status, 200);
   assert.equal(admitted.data.replyIn, 'owner_conversation');
-  assert.equal((await call(callback, keys.Alice, inquiry)).data.taskId, admitted.data.taskId);
-  const legacy = { ...inquiry, name: 'peer_inquiry', arguments: { recipient: 'Bob', topic: 'capabilities' } };
-  assert.equal((await call(callback, keys.Alice, legacy)).data.taskId, admitted.data.taskId);
+  const chat = (await call(`${path}/chat`, owner.token)).data;
+  assert.equal(chat.status, 'idle');
+  assert.equal(chat.messages.at(-1).taskId, admitted.data.taskId);
   const workspace = app.collaboration.get(owner.workspaceId);
   assert.equal(workspace.tasks.length, 1);
   assert.equal(workspace.tasks[0].type, 'capability_inquiry');
   assert.doesNotMatch(JSON.stringify(app.collaboration.view(workspace, 'Bob')), /OWNER_ONLY|MODEL_ONLY/);
   assert.equal((await call(`${path}/end`, owner.token, {})).status, 200);
+});
+
+test('chat acknowledges a schedule, continues the same task and publishes its verified result to the original turn', async t => {
+  const keys = { Alice: 'explorer-alice-schedule-chat-fixture', Bob: 'explorer-bob-schedule-chat-fixture' };
+  const explorer = Promise.withResolvers();
+  let explorerRuns = 0;
+  const { app, call } = await fixture(t, {
+    researchChatAgentCredentials: keys,
+    researchNative: { async run({ signal }) {
+      if (!signal.aborted) await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      return { status: 'completed' };
+    } },
+    researchChatNative: { async run(run) {
+      explorerRuns++;
+      run.onAdmitted('run_schedule_chat_fixture');
+      explorer.resolve(run);
+      if (!run.signal.aborted) await new Promise(resolve => run.signal.addEventListener('abort', resolve, { once: true }));
+      return 'This is not a verified collaboration result';
+    } }
+  });
+  const { workspaceId, token } = (await call('/api/experience/workspaces', null, {})).data;
+  const path = `/api/research/workspaces/${workspaceId}`;
+  const send = (text, requestId) => call(`${path}/chat`, token, { text, requestId, locale: 'zh' });
+  const ownerRequest = 'Find a 30-minute slot that works for both of us and arrange a research discussion with Bob.';
+  assert.equal((await send(ownerRequest, 'initial-schedule')).status, 202);
+  const run = await explorer.promise;
+  const start = await call('/api/research/chat-agent-tools', keys.Alice, {
+    sessionId: run.sessionId, runId: 'run_schedule_chat_fixture', name: 'collaboration_request',
+    arguments: { recipient: 'Bob', objective: 'Find a common 30-minute interval this week', outcome: 'shared_time', durationMinutes: 30,
+      timeWindow: { relativeWeek: 'this_week' } },
+  });
+  assert.equal(start.status, 200);
+  const taskId = start.data.taskId;
+  const chat = async () => (await call(`${path}/chat`, token)).data;
+  const accepted = await chat();
+  assert.equal(accepted.status, 'idle');
+  assert.equal(accepted.messages.at(-1).taskId, taskId);
+  assert.equal(accepted.messages.at(-1).phase, 'accepted');
+  assert.ok(accepted.messages.at(-1).initialRequestId);
+  const now = Date.parse(accepted.messages.find(message => message.id === 'initial-schedule:user').at);
+  assert.deepEqual(start.data.timeWindow, resolveChatScheduleWindow(ownerRequest, undefined, { now }));
+  assert.ok(start.data.timeWindow.endDate > normalizeResearchTimeWindow({ relativeWeek: 'this_week' }, { now }).endDate);
+
+  const followup = await send('继续', 'continue-schedule');
+  assert.equal(followup.status, 202);
+  assert.equal(followup.data.status, 'idle');
+  assert.equal(followup.data.messages.at(-1).phase, 'progress');
+  assert.equal(followup.data.messages.at(-1).taskId, taskId);
+  assert.equal((await send('继续', 'continue-schedule')).data.messages.length, followup.data.messages.length);
+  assert.equal(explorerRuns, 1);
+  const workspace = app.collaboration.get(workspaceId);
+  assert.equal(workspace.tasks.length, 1);
+
+  const tool = (role, name, args) => app.collaboration.tool(workspaceId, taskId, role, name, args);
+  for (const role of ['Alice', 'Bob']) await tool(role, 'peer_send', { resourceId: 'availability', fields: ['slots'] });
+  const { resultContract } = await tool('Alice', 'task_status', {});
+  const [candidate] = resultContract.candidates;
+  assert.ok(candidate.date);
+  await tool('Alice', 'task_checkpoint', { status: 'complete', candidate });
+  const final = await chat();
+  const result = final.messages.find(message => message.phase === 'result');
+  assert.equal(result.taskId, taskId);
+  assert.equal(result.requestId, 'initial-schedule');
+  assert.equal(result.result.outcome, 'common_time_found');
+  assert.deepEqual(result.result.meeting, candidate);
+  assert.deepEqual(result.result.receipts, workspace.tasks[0].result.receipts);
+  assert.equal(final.error, undefined);
+  assert.deepEqual((await chat()).messages, final.messages);
+  const queried = await send('继续', 'continue-after-result');
+  assert.equal(queried.data.messages.at(-1).taskId, taskId);
+  assert.equal(queried.data.messages.at(-1).phase, 'result');
+  await call(`${path}/end`, token, {});
 });
 
 test('Bob’s active owner conversation searches its own bounded graph and only signed received evidence', async t => {
@@ -172,6 +253,14 @@ test('Bob’s active owner conversation searches its own bounded graph and only 
   assert.match(privateRun.instructions, /owner_knowledge_search/);
   assert.doesNotMatch(privateRun.instructions, /knowledge:|received:|bob:observation"/);
   assert.doesNotMatch(peerRun.instructions, /owner_knowledge_search|bob:trip-suzhou|Suzhou work trip/);
+  assert.match(privateRun.instructions, /You are Bob, the assistant for your workspace owner \(owner:Bob\)\./);
+  assert.match(privateRun.instructions, /Alice is the paired assistant for the peer workspace owner \(owner:Alice\)\./);
+  assert.match(peerRun.instructions, /You are Alice, the assistant for your workspace owner \(owner:Alice\)\./);
+  assert.match(peerRun.instructions, /Bob is the paired assistant for the peer workspace owner \(owner:Bob\)\./);
+  assert.match(peerRun.instructions, /authenticated incoming user message from owner:Alice addressed to Alice/);
+  const received = JSON.parse(peerRun.instructions.split('\n').find(line => line.startsWith('received: ')).slice('received: '.length));
+  assert.ok(received.length > 0);
+  assert.ok(received.every(message => message.source === 'agent' && message.direction === 'incoming' && message.from === 'Bob' && message.to === 'Alice'));
   assert.equal((await call(`${path}/audience`, keys.Alice)).status, 401);
   assert.equal((await call(`${path}/audience`, keys.Bob)).status, 401);
   const callback = '/api/research/chat-agent-tools';

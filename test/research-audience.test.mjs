@@ -347,6 +347,54 @@ test('a capability inquiry publishes one receipt-backed answer with origin and n
   assert.equal(absent.timeline.some(item => item.id === result.id), false);
 });
 
+test('chat progress and the verified result stay in the originating conversation without repeating the activity result', () => {
+  const result = { outcome: 'common_time_found', meeting: { date: '2026-12-03', day: 'Thu', time: '15:00–15:30' },
+    receipts: ['offer-alice', 'offer-bob'] };
+  const task = currentTask({ type: 'schedule', status: 'completed', origin: { kind: 'agent', role: 'Alice' },
+    timeWindow: { startDate: '2026-11-30', endDate: '2026-12-04', timeZone: 'Asia/Shanghai' }, result });
+  const verified = event({ id: 'verified', at: '2026-11-26T13:07:19.409Z', kind: 'result', name: 'verified_result', details: result });
+  const alice = { role: 'Alice', activity: [verified] };
+  const state = { owner: 'Alice', tasks: [task], agents: { Alice: alice }, timeline: [verified] };
+  const collaboration = { kind: 'collaboration_status', taskId: task.id, role: 'assistant', recipient: 'Bob' };
+  const messages = [
+    { role: 'user', text: '请和 Bob 找到双方方便的时间，约一次 30 分钟的学术讨论。', at: '2026-11-26T13:06:01.000Z' },
+    { ...collaboration, phase: 'accepted', status: 'running', requestId: 'starting-turn', initialRequestId: 'delivered-opening', at: '2026-11-26T13:06:09.000Z' },
+    { role: 'user', text: '继续', at: '2026-11-26T13:06:16.000Z' },
+    { ...collaboration, phase: 'progress', status: 'waiting_peer', requestId: 'follow-up-turn', at: '2026-11-26T13:06:17.000Z' },
+    { ...collaboration, phase: 'result', status: 'completed', requestId: 'starting-turn', result, at: verified.at },
+  ];
+  const settings = { chatAvailable: true, collaborationAvailable: true, chat: { available: true, status: 'idle', messages } };
+  for (const [lang, accepted, waiting, title] of [
+    ['zh', /已发给 Bob，正在协调。/, /正在等待 Bob 的回复。/, '找到共同讨论时间'],
+    ['en', /Delivered to Bob. Coordination is underway./, /Waiting for a reply from Bob./, 'A shared discussion time was found'],
+  ]) {
+    const i18n = strings(lang);
+    const html = agentPanel(alice, state, settings, i18n);
+    assert.match(html, accepted);
+    assert.match(html, waiting);
+    assert.match(html, /15:00–15:30 \(Asia\/Shanghai\)/);
+    assert.equal(html.split(title).length - 1, 1);
+    assert.match(html, /data-task-id="task-current" data-collaboration-phase="progress" data-request-id="follow-up-turn"/);
+    assert.match(html, /data-task-id="task-current" data-collaboration-phase="result" data-request-id="starting-turn"/);
+    assert.match(html, /data-action="receipt" data-id="verified"/);
+    assert.ok(timeline(state, { event: verified }, i18n).includes(title));
+    assert.ok(agentPanel({ ...alice, activity: [] }, state, settings, i18n).includes(title));
+  }
+});
+
+test('a collaboration response supersedes only the timeout in that same chat turn', () => {
+  const alice = { role: 'Alice', activity: [] };
+  const state = { owner: 'Alice', agents: { Alice: alice } };
+  const messages = [{ role: 'assistant', kind: 'collaboration_status', taskId: 'task-current', requestId: 'request-current',
+    phase: 'accepted', status: 'running', recipient: 'Bob' }];
+  const error = { message: 'Original timeout text.', code: 'HERMES_CHAT_TIMEOUT', taskId: 'task-current', requestId: 'request-current' };
+  const render = error => agentPanel(alice, state, { chatAvailable: true, collaborationAvailable: true,
+    chat: { available: true, status: 'failed', messages, error } }, strings('en'));
+  assert.doesNotMatch(render(error), /Original timeout text/);
+  assert.match(render({ ...error, requestId: 'different-request' }), /Original timeout text/);
+  assert.match(render({ ...error, code: 'HERMES_CHAT_TRANSPORT' }), /Original timeout text/);
+});
+
 test('an authenticated capability decline ends the inquiry with a receipt and no capability claims', () => {
   const payload = { kind: 'capability_inquiry_declined', replyTo: 'inquiry-opening' };
   const exchange = { id: 'decline-proof', taskId: 'task-current', kind: 'capability_inquiry_declined', from: 'Bob', to: 'Alice', payload,

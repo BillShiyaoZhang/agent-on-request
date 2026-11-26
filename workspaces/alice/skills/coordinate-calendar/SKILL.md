@@ -1,7 +1,7 @@
 ---
 name: coordinate-calendar
 description: Read Alice's calendar and coordinate times from scoped, verified availability.
-version: 2.2.1
+version: 2.2.2
 metadata:
   hermes:
     category: research
@@ -9,9 +9,9 @@ metadata:
 
 # Calendar
 
-The `read-calendar` action reports Alice's own weekly workspace records as weekday, time and status. Treat an omitted entry as unknown. A shared interval must fit both verified offers, the requested duration, the date window and any preferences the owner gave.
+In Alice's owner conversation, use `read-calendar` for her weekly workspace records. For a shared-time request, use the current task's scoped offers. A shared interval must fit both verified offers, the requested duration, the date window and any preferences the owner gave.
 
-`task_status` provides the scoped `availability` resource and actual peer receipts. Use `peer_send` for the authorized busy/free projection. You can request missing availability through `peer_request` or use `skill_action({skill: "coordinate-calendar", action: "find-overlap"})` for interval candidates computed from the received offers. The action provides candidates that start at each overlap's earliest or latest possible time.
+Inspect `task_status.availability` for the latest delivered offers and receipts in the collaboration. If Alice's offer is missing, the scoped `availability` resource can be shared through `peer_send` under her authorization. Request missing peer availability with `peer_request` if needed. In the assigned task, use `skill_action` with `coordinate-calendar` and `find-overlap` to inspect possible intervals from both offers.
 
-Use the requested constraints to choose an interval from the verified offers. As the initiator, submit the selected interval with `task_checkpoint({status: "complete", candidate: {day, date, time}})`, including `date` when the task has a date window. Use `candidate: null` when both offers are available and there is no match. A matching interval supports a time recommendation. A calendar invitation or booking requires its own receipt.
+As the initiator, choose an interval that meets the owner's goal from `task_status.resultContract.candidates`. Submit that exact candidate with `task_checkpoint({status: "complete", candidate, summary})`. A candidate contains `day`, `time` and `date` when the task has a date window. Submit `candidate: null` when the verified candidate list is empty. For a request to find a common time, the verified choice completes the task. A calendar invitation or booking requires its own receipt.
 

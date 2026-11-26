@@ -1,7 +1,7 @@
 ---
 name: coordinate-calendar
 description: Look up Bob's calendar and compare available times each party actually offered.
-version: 2.2.1
+version: 2.2.2
 metadata:
   hermes:
     category: research
@@ -9,9 +9,9 @@ metadata:
 
 # Calendar
 
-Read Bob's own weekly calendar with `read-calendar`. It returns recorded weekdays, times and their status. For a joint request, distinguish a missing entry from an interval actually offered to Alice. The `availability` projection in `task_status` limits the busy/free fields for `peer_send` to the current request and owner approval. Use `peer_request` if a needed offer is missing.
+For Bob's owner conversation, `read-calendar` returns the recorded weekdays, times and their status. Inside a joint task, check `task_status.availability` to see which offers were delivered to Alice and which offers she sent. Share Bob's scoped `availability` through `peer_send` when the task needs it and the owner permits it. Use `peer_request` if an offer you need is missing.
 
-Evaluate received dates and durations against what each side offered. `skill_action` with `coordinate-calendar` and `find-overlap` can calculate starting and ending options within each overlap from the two verified offers. Use the owner's preferences when picking among valid intervals. If evidence is missing, report what both sides still need to supply.
+Inside the assigned task, `skill_action` with `coordinate-calendar` and `find-overlap` calculates options within the durations and dates supported by the two verified offers. As the contributing peer, record a short completion checkpoint after delivering the requested evidence. Alice will submit the final candidate when she initiated the task.
 
-When you initiated the request, record a final choice with `task_checkpoint` using status `complete` and a `candidate` with `day`, `time` and a `date` for tasks with a date window. If you have both offers and no interval fits, record `candidate: null`. As a contributing peer, report your verified evidence and leave the final choice with the initiator.
+When Bob initiated the task, choose from `task_status.resultContract.candidates` using Bob's needs and preferences. Submit the chosen object as `candidate` with `task_checkpoint` status `complete`, or submit `candidate: null` when both verified offers yield an empty list. For a request to find time, this verified choice is the result.
 

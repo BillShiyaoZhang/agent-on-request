@@ -238,10 +238,14 @@ function scheduleDate(value, lang) {
     : '';
 }
 
-function scheduleScope({ durationMinutes, timeWindow } = {}, { lang, t }) {
+function scheduleDateRange(timeWindow, lang) {
   const start = scheduleDate(timeWindow?.startDate, lang);
   const end = scheduleDate(timeWindow?.endDate, lang);
-  const dates = start && end ? (start === end ? start : `${start} – ${end}`) : '';
+  return start && end ? (start === end ? start : `${start} – ${end}`) : '';
+}
+
+function scheduleScope({ durationMinutes, timeWindow } = {}, { lang, t }) {
+  const dates = scheduleDateRange(timeWindow, lang);
   return [Number.isSafeInteger(durationMinutes) && durationMinutes > 0 ? t(`${durationMinutes} 分钟`, `${durationMinutes} min`) : '',
     dates, dates ? timeWindow.timeZone : ''].filter(Boolean).join(' · ');
 }
@@ -260,12 +264,35 @@ function capabilityList(result, { content }) {
     `<li><strong>${esc(content(label ?? id))}</strong>${description ? `<span>${esc(content(description))}</span>` : ''}</li>`).join('')}</ul>` : '';
 }
 
+function collaborationLabel(entry, { t }) {
+  const peer = ROLES.includes(entry.recipient) ? entry.recipient : t('对方助理', 'the other assistant');
+  const pendingOwners = arr(entry.pendingOwners).filter(role => ROLES.includes(role));
+  if (entry.phase === 'accepted' && entry.initialRequestId) {
+    return { body: t(`已发给 ${peer}，正在协调。`, `Delivered to ${peer}. Coordination is underway.`) };
+  }
+  const statuses = {
+    starting: t(`已启动与 ${peer} 的协作任务。`, `Started a collaboration task with ${peer}.`),
+    running: entry.phase === 'accepted' ? t(`已向 ${peer} 发起协作，正在协调。`, `The collaboration with ${peer} has started.`)
+      : t(`正在继续与 ${peer} 协作。`, `The collaboration with ${peer} is in progress.`),
+    waiting_peer: t(`正在等待 ${peer} 的回复。`, `Waiting for a reply from ${peer}.`),
+    needs_owner: pendingOwners.length
+      ? t(`正在等待 ${pendingOwners.join('、')} 的主人决定。`, `Waiting for an owner decision from ${pendingOwners.join(', ')}.`)
+      : t('协作正在等待主人决定。', 'The collaboration is waiting for an owner decision.'),
+    paused: t('协作已暂停，可以继续处理。', 'The collaboration is paused and can be resumed.'),
+    completed: t('协作已完成。', 'The collaboration is complete.'),
+    partial: t('协作已结束，部分工作已完成。', 'The collaboration ended with a partial result.'),
+    cancelled: t('协作已停止。', 'The collaboration has stopped.'),
+  };
+  return { body: statuses[entry.status] ?? entry.text };
+}
+
 function activityLabel(entry, state, i18n) {
   const { lang, content, t, term } = i18n;
   if (entry.title || entry.label) return {
     title: content(entry.title ?? entry.label), body: content(entry.description ?? entry.body ?? entry.summary),
   };
   if (entry.kind === 'chat') return { title: t('Hermes 对话', 'Hermes conversation'), body: entry.text };
+  if (entry.kind === 'collaboration_status') return collaborationLabel(entry, i18n);
   const task = arr(state.tasks).find(item => item.id === entry.taskId);
   if (receivedCollaboration(entry)) {
     const details = entry.details ?? {};
@@ -279,11 +306,19 @@ function activityLabel(entry, state, i18n) {
     };
   }
   const narrative = describeActivity(entry, { lang, task, conference: state.ownerState?.conference ?? state.conference });
+  const timeWindow = entry.timeWindow ?? task?.timeWindow;
+  if (entry.kind === 'result' && (entry.details?.outcome ?? task?.result?.outcome) === 'no_common_time') {
+    const dates = scheduleDateRange(timeWindow, lang);
+    if (dates) return { ...narrative, body: t(`已核验双方在 ${dates} 的空档，范围内没有符合要求的未来时段。`,
+      `Both offers were verified. No future shared interval in ${dates} meets the request.`) };
+  }
   const meeting = entry.kind === 'result' ? (entry.details?.meeting ?? task?.result?.meeting) : null;
   const date = scheduleDate(meeting?.date, lang);
   if (!date || !meeting.time) return narrative;
-  return { ...narrative, body: t(`双方交换的空闲时间支持 ${date} ${meeting.time} 的讨论。`,
-    `The exchanged availability supports a discussion on ${date} at ${meeting.time}.`) };
+  const zone = entry.phase ? timeWindow?.timeZone : null;
+  const time = zone ? `${meeting.time} (${zone})` : meeting.time;
+  return { ...narrative, body: t(`双方交换的空闲时间支持 ${date} ${time} 的讨论。`,
+    `The exchanged availability supports a discussion on ${date} at ${time}.`) };
 }
 
 function timelineLabel(entry, state, i18n) {
@@ -316,11 +351,20 @@ function eventBody(entry, state, i18n) {
 
 function transcript(agent, state, chat, i18n) {
   const { t, time } = i18n;
-  const chatItems = arr(chat?.messages).map(message => ({ ...message, kind: 'chat' }));
+  const recordedResults = arr(agent.activity).filter(entry => entry.kind === 'result' && entry.name === 'verified_result');
+  const includedResults = new Set();
+  const chatItems = arr(chat?.messages).map(message => {
+    if (message.kind !== 'collaboration_status' || message.role !== 'assistant') return { ...message, kind: 'chat' };
+    if (message.phase !== 'result' || !message.result?.outcome) return message;
+    const event = recordedResults.findLast(entry => entry.taskId === message.taskId && entry.details?.outcome === message.result.outcome);
+    if (event) includedResults.add(event);
+    return { ...message, kind: 'result', details: event?.details ?? message.result, resultEventId: event?.id };
+  });
   const chatCommands = new Set(chatItems.filter(message => message.role === 'user').map(message => message.text));
   const agentTasks = new Set(arr(state.tasks).filter(task => task.origin?.kind === 'agent').map(task => task.id));
   const inquiryReplies = new Set(arr(agent.activity).filter(inquiryReply).flatMap(entry => arr(entry.details.receipts)));
   const activity = arr(agent.activity).filter(entry => ['command', 'response', 'message', 'approval', 'result', 'chat'].includes(entry.kind)
+    && !includedResults.has(entry)
     && !(entry.kind === 'message' && inquiryReplies.has(entry.messageId))
     && !(entry.kind === 'command' && agentTasks.has(entry.taskId) && chatCommands.has(entry.text)));
   const entries = [...activity, ...chatItems].sort((a, b) => String(a.at ?? '').localeCompare(String(b.at ?? '')));
@@ -336,12 +380,15 @@ function transcript(agent, state, chat, i18n) {
     const title = entry.kind === 'chat' || entry.kind === 'command' || entry.kind === 'response' ? '' : activityLabel(entry, state, i18n).title;
     const author = source ? t('主人', 'Owner') : peerRequest || reply ? t(`${peerName} 助理`, `${peerName}’s agent`)
       : entry.from?.includes?.(':') ? agent.role : entry.from ?? agent.role;
-    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${peerRequest || reply ? ' peer-request' : ''}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}">
+    const context = entry.phase && entry.taskId ? ` data-task-id="${esc(entry.taskId)}" data-collaboration-phase="${esc(entry.phase)}" data-request-id="${esc(entry.requestId)}"` : '';
+    const receiptEventId = entry.phase ? entry.resultEventId : entry.id;
+    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${peerRequest || reply ? ' peer-request' : ''}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}"${context}>
       <div class="message-meta"><strong>${esc(author)}</strong>
       ${entry.at ? `<time datetime="${esc(entry.at)}">${esc(time(entry.at))}</time>` : ''}</div>
       <div class="bubble">${title ? `<strong>${esc(title)}</strong>` : ''}${body ? `<p>${esc(body)}</p>` : ''}
       ${reply ? capabilityList(entry.details, i18n) : ''}
-      ${reply && entry.details.receipt ? `<button type="button" class="text-link" data-action="receipt" data-id="${esc(entry.id)}">${t('查看回执', 'View receipt')}</button>` : ''}</div>
+      ${reply && entry.details.receipt && receiptEventId ? `<button type="button" class="text-link" data-action="receipt" data-id="${esc(receiptEventId)}">${t('查看回执', 'View receipt')}</button>`
+        : entry.resultEventId ? `<button type="button" class="text-link" data-action="receipt" data-id="${esc(entry.resultEventId)}">${t('查看核验记录', 'View verification')}</button>` : ''}</div>
     </article>`;
   }).join('');
 }
@@ -350,6 +397,10 @@ function composer(role, settings, i18n) {
   const { t, term } = i18n;
   const scenario = settings.draftScenario;
   const enabled = settings.chatAvailable && settings.chat?.available && settings.chat?.status !== 'running';
+  const error = settings.chat?.status === 'failed' ? settings.chat.error : null;
+  const timeoutHandled = error?.code === 'HERMES_CHAT_TIMEOUT' && error.taskId && error.requestId
+    && arr(settings.chat.messages).some(message => message.role === 'assistant' && message.kind === 'collaboration_status' && message.taskId === error.taskId
+      && message.requestId === error.requestId && ['accepted', 'result'].includes(message.phase));
   return `<form class="composer" data-form="message">
     ${scenario ? `<div class="composer-context"><span>${t('示例提示', 'Example prompt')} · ${esc(term(scenario))}</span><button type="button" data-action="clear-scenario" aria-label="${t('清除示例提示', 'Clear example prompt')}">×</button></div>` : ''}
     <label class="sr-only" for="experience-message">${t('发消息给', 'Message')} ${role}</label>
@@ -357,7 +408,7 @@ function composer(role, settings, i18n) {
       <button type="submit" class="send-button" aria-label="${t('发送消息', 'Send message')}" title="${t('发送消息', 'Send message')}" ${settings.busy || !enabled ? 'disabled' : ''}>↑</button></div>
     ${!settings.chatAvailable ? `<small>${t('Hermes 暂不可用，可以观看真实运行回放。', 'Hermes is unavailable. Recorded runs are still available.')}</small>`
       : !settings.collaborationAvailable ? `<small>${t('Hermes 聊天可用，跨助理协作暂不可用。', 'Hermes chat is available. Agent collaboration is unavailable.')}</small>` : ''}
-    ${settings.chat?.status === 'failed' && settings.chat.error ? `<small class="error-text">${esc(settings.chat.error.message)}</small>` : ''}
+    ${error && !timeoutHandled ? `<small class="error-text">${esc(error.message)}</small>` : ''}
   </form>`;
 }
 

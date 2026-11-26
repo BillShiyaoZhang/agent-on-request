@@ -19,6 +19,8 @@ import { ResearchEngine } from './research-engine.mjs';
 import { resolveResearchCommand } from './research-commands.mjs';
 import { researchAudienceState } from './research-audience.mjs';
 import { loadResearchReplays } from './research-replay.mjs';
+import { hashPayload } from './runtime-helpers.mjs';
+import { resolveChatScheduleWindow } from './research-schedule.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const digest = text => createHash('sha256').update(String(text)).digest();
@@ -107,7 +109,8 @@ export async function createDemoServer(options = {}) {
       const { createResearchChat } = await import('./research-chat.mjs');
       researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false,
         nativeClient: options.researchChatNative, ...(chatAgentHashes.size ? {
-          collaborate: admitChatCollaboration, runSkillAction: ownerSkillAction, readPermissions: ownerAuthorizationList, searchKnowledge: ownerKnowledgeSearch
+          collaborate: admitChatCollaboration, readCollaborations: readChatCollaborations, resumeCollaboration: resumeChatCollaboration,
+          runSkillAction: ownerSkillAction, readPermissions: ownerAuthorizationList, searchKnowledge: ownerKnowledgeSearch
         } : {}) });
       await researchChat.init();
     }
@@ -149,14 +152,43 @@ export async function createDemoServer(options = {}) {
     return collaboration.ownerKnowledgeSearch(workspace, role, args);
   }
 
+  function readChatCollaborations(workspaceId, role) {
+    const workspace = collaboration.get(workspaceId);
+    if (workspace.endedAt) return [];
+    const recipient = role === 'Alice' ? 'Bob' : 'Alice';
+    return workspace.tasks.filter(task => task.initiator === role && task.origin?.kind === 'agent' && task.origin.role === role)
+      .map(task => {
+        const opening = task.initialRequestId && workspace.activity.find(event => event.taskId === task.id && event.role === role
+          && event.kind === 'message' && event.status === 'received' && event.messageId === task.initialRequestId);
+        const resultHash = task.result && hashPayload({ status: task.status, result: task.result });
+        const resultEvent = resultHash && workspace.activity.findLast(event => event.taskId === task.id
+          && event.role === role && event.kind === 'result' && event.resultHash === resultHash);
+        const pendingOwners = task.status === 'needs_owner' ? ['Alice', 'Bob'].filter(owner =>
+          collaboration.ledger(workspace, owner).pendingRequests().some(request => request.intent.taskId === task.id)
+          || workspace.policyCandidates[owner].some(candidate => candidate.taskId === task.id && candidate.status === 'pending')) : [];
+        return { taskId: task.id, admissionId: task.origin.requestId, recipient, type: task.type,
+          status: task.status, createdAt: task.createdAt, deliveredAt: opening?.at, initialRequestId: opening?.messageId,
+          pendingOwners, ...(task.type === 'schedule' && { durationMinutes: task.durationMinutes, timeWindow: task.timeWindow }),
+          ...(resultEvent && { result: structuredClone(task.result), resultAt: resultEvent.at }) };
+      });
+  }
+
+  async function resumeChatCollaboration(workspaceId, role, taskId) {
+    requireThat(readChatCollaborations(workspaceId, role).some(task => task.taskId === taskId),
+      'CHAT_COLLABORATION_NOT_FOUND', 'Choose a task from this owner’s conversation.', 404);
+    await collaboration.resume(workspaceId, taskId, { onlyPaused: true });
+  }
+
   async function admitChatCollaboration({ workspaceId, role, turn }, args, tool) {
     const { outcome, objective, recipient, durationMinutes, timeWindow } = args;
     const outcomeTypes = { shared_time: 'schedule', shared_presentation: 'select_presentation',
       discussion_plan: 'prepare_discussion', discussion_booking: 'prepare_discussion' };
     const type = tool === 'peer_inquiry' ? 'capability_inquiry' : outcomeTypes[outcome] ?? 'general';
+    const effectiveWindow = type === 'schedule'
+      ? resolveChatScheduleWindow(turn.input, timeWindow, { now: Date.parse(turn.created_at) }) : timeWindow;
     const admitted = await collaboration.start(workspaceId, {
       type, mode: 'native', command: turn.input, locale: turn.locale, objective,
-      origin: { kind: 'agent', role, requestId: turn.admission_id }, durationMinutes, timeWindow,
+      origin: { kind: 'agent', role, requestId: turn.admission_id }, durationMinutes, timeWindow: effectiveWindow,
       ...(type === 'prepare_discussion' ? { requireReservation: outcome === 'discussion_booking' } : {})
     }, role);
     const task = admitted.tasks.find(item => item.origin?.requestId === turn.admission_id && item.origin.role === role);

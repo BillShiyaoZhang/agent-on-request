@@ -85,6 +85,39 @@ test('a workspace skill action uses only the active owner’s role and workspace
   await assert.rejects(chat.agentTool('Alice', request(alice)), { code: 'CHAT_AGENT_SCOPE' });
 });
 
+test('non-retryable tool failures retire the chat run before the Hermes timeout', async t => {
+  const admission = Promise.withResolvers();
+  const stopped = Promise.withResolvers();
+  const workspace = randomUUID();
+  const chat = createResearchChat({ persist: false, runSkillAction() {
+    assert.fail('Wrong-context tooling must not reach the skill runner');
+  }, nativeClient: {
+    async run(args) {
+      args.onAdmitted('run_tool_retry_limit');
+      admission.resolve(args);
+      if (!args.signal.aborted) await new Promise(resolve => args.signal.addEventListener('abort', resolve, { once: true }));
+      return 'Ignored stale output';
+    },
+    async stop(role, runId) { stopped.resolve({ role, runId }); },
+  } });
+  await chat.init();
+  t.after(() => chat.close());
+  await chat.send(workspace, 'Alice', { text: 'Check the current state', requestId: 'retry-limit' });
+  const { sessionId } = await admission.promise;
+  const call = action => chat.agentTool('Alice', { sessionId, runId: 'run_tool_retry_limit',
+    name: 'skill_action', arguments: { skill: 'coordinate-calendar', action } });
+  for (const action of ['task_status', 'peer_send', 'task_checkpoint', 'find-overlap']) {
+    await assert.rejects(call(action), { code: 'CHAT_SKILL_SCOPE', message: /collaboration_status/ });
+  }
+  assert.deepEqual(await stopped.promise, { role: 'Alice', runId: 'run_tool_retry_limit' });
+  const view = chat.view(workspace, 'Alice');
+  assert.equal(view.status, 'failed');
+  assert.equal(view.error.code, 'CHAT_TOOL_RETRY_LIMIT');
+  assert.equal(view.error.requestId, 'retry-limit');
+  assert.deepEqual(view.messages.map(message => message.role), ['user']);
+  await assert.rejects(call('task_status'), { code: 'CHAT_AGENT_SCOPE' });
+});
+
 test('chat restart reconciles the original Hermes run in the same continued session', async t => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'audience-chat-'));
   t.after(() => rm(directory, { recursive: true, force: true }));

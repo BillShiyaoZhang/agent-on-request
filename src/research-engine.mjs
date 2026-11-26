@@ -12,6 +12,8 @@ import { defaultResearchCommand } from './research-commands.mjs';
 import { guidedCorrespondences } from './research-guided-negotiation.mjs';
 import { normalizeResearchTimeWindow, researchIntervalMinutes, researchScheduleStart, scopedResearchAvailability, sharedResearchIntervals } from './research-schedule.mjs';
 import { loadWorkspaceSkillActions } from './workspace-skill-actions.mjs';
+import { collaborationParticipants, collaborationParticipantInstructions } from './research-participants.mjs';
+import { collaborationMessageFor, collaborationOwnerInputFor } from './research-message-context.mjs';
 
 const clone = value => structuredClone(value);
 const other = role => role === 'Alice' ? 'Bob' : 'Alice';
@@ -23,6 +25,8 @@ const INQUIRY = 'capability_inquiry';
 const inquiryTools = new Set(['task_status', 'authorization_check', 'authorization_request', 'peer_send', 'task_checkpoint', 'receipt_inspect']);
 const finished = ['completed', 'partial', 'cancelled'];
 const hasText = fields => Object.values(fields ?? {}).some(value => typeof value === 'string' && value.trim());
+const latestAvailability = (messages, role) => messages.findLast(message =>
+  message.from === role && message.resourceId === 'availability' && Array.isArray(message.payload?.slots));
 const reservationOrganizer = task => task.type === 'prepare_discussion' && !task.origin ? 'Alice' : task.initiator;
 const purpose = 'academic_coordination';
 const activityDetails = value => {
@@ -214,13 +218,17 @@ export class ResearchEngine {
       w.activity ??= [];
       for (const task of w.tasks) if (task.status === 'running') { task.status = 'paused'; task.error = '服务重启；请恢复任务，先核验已有操作回执。'; }
       for (const task of w.tasks) for (const role of ROLE_NAMES) if (task.nativeRuns?.[role] && task.nativeRuns[role].status !== 'settled') this.blockedRoles.add(role);
+      let settledSchedule = false;
+      for (const task of w.tasks) if (this.settleEmptyNativeSchedule(w, task)) settledSchedule = true;
+      if (settledSchedule) await this.save(w);
       await this.flush(w);
     }
     if (this.nativeClient) for (const role of [...this.blockedRoles]) {
       try { await this.recoverRole(role); }
       catch (error) {
         for (const w of this.workspaces.values()) for (const task of w.tasks) if (task.nativeRuns?.[role]?.status !== 'settled' && task.nativeRuns?.[role]) {
-          if (!['completed', 'partial', 'cancelled'].includes(task.status)) task.status = 'paused';
+          if (finished.includes(task.status)) continue;
+          task.status = 'paused';
           task.error = `${error.code ?? 'HERMES_RUN_UNSETTLED'}: 尚未确认重启前的原生运行已结束。`; await this.save(w);
         }
       }
@@ -443,6 +451,7 @@ export class ResearchEngine {
       'RESEARCH_OUTCOME', 'Choose a booking result only when a discussion explicitly calls for it.');
     const objective = input.objective?.trim();
     const command = input.command ?? (type === 'research_work' ? input.goal : defaultResearchCommand(type));
+    const ownerProvidedCommand = typeof input.command === 'string' || type === 'research_work';
     requireThat(typeof command === 'string' && command.trim().length > 0 && command.length <= (origin ? 8000 : 4000), 'RESEARCH_COMMAND', 'Provide a bounded owner command.');
     requireThat(type === 'schedule' || input.durationMinutes === undefined && input.timeWindow === undefined,
       'RESEARCH_TIME_WINDOW', 'Duration and date window apply to scheduling tasks.');
@@ -489,7 +498,8 @@ export class ResearchEngine {
         t.ontology[peerRole] = { owner: peerRole, id: peerOntology.id, version: peerOntology.version, hash: peerOntology.hash, modules: [] };
       }
       w.tasks.push(t);
-      this.activity(w, { taskId: t.id, role: initiator, kind: 'command', direction: 'incoming', from: `owner:${initiator}`, to: initiator, name: 'owner_command', text: command.trim(), status: 'received' });
+      this.activity(w, { taskId: t.id, role: initiator, kind: 'command', direction: 'incoming', source: ownerProvidedCommand ? 'user' : 'platform',
+        from: ownerProvidedCommand ? `owner:${initiator}` : 'controller', to: initiator, name: 'owner_command', text: command.trim(), status: 'received' });
       await this.save(w);
       if (origin && type !== 'general') await this.deliverOpening(w, t);
       return t;
@@ -607,8 +617,13 @@ export class ResearchEngine {
   }
   async send(w, t, role, args, { followUpRequest = false } = {}) {
     const intent = this.intent(w, t, role, { ...args, action: 'peer.send' });
-    const replyTo = t.type === INQUIRY ? t.initialRequestId : null;
-    if (replyTo) {
+    const inquiryRequest = t.type === INQUIRY ? t.initialRequestId : null;
+    const availabilityRequest = t.type === 'schedule' && intent.resourceId === 'availability'
+      ? t.requests?.findLast(request => request.from === other(role) && request.to === role
+        && (request.kind === 'availability' || request.id === t.initialRequestId && request.workflow === 'schedule'))
+      : null;
+    const replyTo = inquiryRequest ?? availabilityRequest?.id;
+    if (inquiryRequest) {
       const ledger = this.ledger(w, role);
       const check = ledger.check(intent);
       if (check.status === 'denied') {
@@ -649,7 +664,7 @@ export class ResearchEngine {
       }
       this.conversation(w, t, role, other(role), 'peer_send', { resourceId: envelope.resourceId, sourceVersion: envelope.sourceVersion,
         fields: envelope.fields, payload, receipt, ...(requestKind ? { requestKind } : {}), ...(replyTo ? { replyTo } : {}) }, id);
-      if (replyTo) this.finishInquiry(t, 'completed', { outcome: 'capabilities_received', from: role, skills: payload.skills, receipts: [id] });
+      if (inquiryRequest) this.finishInquiry(t, 'completed', { outcome: 'capabilities_received', from: role, skills: payload.skills, receipts: [id] });
       else t.wakeRoles[other(role)] = true;
       return receipt;
     });
@@ -694,7 +709,8 @@ export class ResearchEngine {
     this.finishInquiry(t, 'partial', { outcome: 'capability_inquiry_declined', from: role, receipts: [id] });
   }
   verifiedTaskMessages(w, t) {
-    return w.messages.filter(message => message.taskId === t.id && isDeliveredMessage(w, message));
+    return w.messages.filter(message => message.taskId === t.id && isDeliveredMessage(w, message)
+      && (t.type !== 'schedule' || message.resourceId !== 'availability' || hasVerifiedMessageSignatures(w, message)));
   }
   ownerKnowledgeSearch(w, role, args) {
     const profile = w.profiles[role];
@@ -712,10 +728,9 @@ export class ResearchEngine {
   }
   skillEvidence(w, t, messages) {
     if (!Object.hasOwn(rehearsalActions, t.type)) return null;
-    const resourceId = t.type === 'schedule' ? 'availability' : 'report-interests';
-    const sufficient = ({ payload }) => t.type === 'schedule' ? Array.isArray(payload?.slots)
-      : Array.isArray(payload?.reportIds) && (!payload.reportIds.length || typeof payload.recordType === 'string' && Boolean(payload.recordType));
-    const offer = role => messages.findLast(message => message.from === role && message.resourceId === resourceId && sufficient(message));
+    const offer = t.type === 'schedule' ? role => latestAvailability(messages, role) : role => messages.findLast(message =>
+      message.from === role && message.resourceId === 'report-interests' && Array.isArray(message.payload?.reportIds)
+      && (!message.payload.reportIds.length || typeof message.payload.recordType === 'string' && Boolean(message.payload.recordType)));
     const alice = offer('Alice'), bob = offer('Bob');
     if (!alice || !bob) return null;
     const receipts = [alice.id, bob.id];
@@ -724,6 +739,18 @@ export class ResearchEngine {
     return { receipts, input: { reportIds: { Alice: alice.payload.reportIds, Bob: bob.payload.reportIds },
       recordTypes: { Alice: alice.payload.recordType ?? null, Bob: bob.payload.recordType ?? null },
       mappings: t.mappings.map(({ source, target, relation }) => ({ source, target, relation })), programIds: w.conference.reports.map(report => report.id) } };
+  }
+  settleEmptyNativeSchedule(w, t) {
+    if (w.endedAt || t.mode !== 'native' || t.type !== 'schedule' || finished.includes(t.status)
+      || ROLE_NAMES.some(role => this.ledger(w, role).pendingRequests().some(request => request.intent.taskId === t.id)
+        || w.policyCandidates[role].some(candidate => candidate.taskId === t.id && candidate.status === 'pending'))) return false;
+    const evidence = this.skillEvidence(w, t, this.verifiedTaskMessages(w, t));
+    if (!evidence || sharedResearchIntervals(evidence.input).length) return false;
+    t.result = { outcome: 'no_common_time', meeting: null, receipts: evidence.receipts };
+    t.status = 'completed';
+    t.error = null;
+    t.wakeRoles = { Alice: false, Bob: false };
+    return true;
   }
   taskSkillActions(w, t, role) {
     const scoped = this.skillActions[role].list(t.type);
@@ -802,7 +829,7 @@ export class ResearchEngine {
       const valid = interval && interval.end - interval.start === t.durationMinutes && intervals.some(available =>
         candidate.day === available.day && candidate.date === available.date && interval.start >= available.start && interval.end <= available.end);
       requireThat(candidate === null ? intervals.length === 0 : valid && Object.keys(candidate).every(key => ['day', 'date', 'time'].includes(key)),
-        'RESEARCH_RESULT_CANDIDATE', 'Choose a supported day, exact requested duration and date when required, or submit null if there is no shared interval.', 409);
+        'RESEARCH_RESULT_CANDIDATE', 'Copy a supported candidate with only day, time and date when required. Use candidate: null only when both verified offers have no matching interval.', 409);
       const meeting = candidate && { day: candidate.day, ...(candidate.date ? { date: candidate.date } : {}), time: candidate.time.replace(/\s*[–—-]\s*/, '–') };
       return { outcome: meeting ? 'common_time_found' : 'no_common_time', meeting, receipts: evidence.receipts };
     }
@@ -848,7 +875,7 @@ export class ResearchEngine {
   resultContract(w, t, role) {
     if (t.mode !== 'native' || role !== t.initiator) return null;
     const shape = {
-      schedule: 'Choose one interval supported by both delivered offers and the requested duration. Submit candidate {day,time,date if scoped to a date window}, or null if verified offers have no overlap.',
+      schedule: 'Choose an interval supported by both verified offers. Submit only {day, time, date if requested} as candidate. The service records a verified empty outcome.',
       select_presentation: 'Choose one report supported by the two delivered selections and a reviewed correspondence between their presentation types. Submit candidate {reportId}, or null if the mapped selections have no common report.',
       prepare_discussion: t.requireReservation === false
         ? 'Choose a task agenda with actual peer evidence. Submit candidate {artifactId}. A peer-owned agenda must have been delivered to you.'
@@ -856,6 +883,14 @@ export class ResearchEngine {
       general: 'Use the actual delivered reply to answer the owner’s goal. Submit task_checkpoint complete when you have enough evidence to finish.',
     }[t.type];
     if (!shape) return null;
+    if (t.type === 'schedule') {
+      const evidence = this.skillEvidence(w, t, this.verifiedTaskMessages(w, t));
+      const action = this.taskSkillActions(w, t, role).find(item => item.actionId === rehearsalActions.schedule);
+      const contract = { tool: 'task_checkpoint', status: 'complete', evidence: shape, evidenceReady: Boolean(evidence) };
+      if (!evidence || !action) return contract;
+      const { candidates } = this.skillActions[role].run(action.skillId, action.actionId, evidence.input, t.type);
+      return { ...contract, candidates, receipts: evidence.receipts };
+    }
     const options = t.type === 'select_presentation' && this.presentationOptions(w, t, this.skillEvidence(w, t, this.verifiedTaskMessages(w, t)));
     return { tool: 'task_checkpoint', status: 'complete', evidence: shape,
       ...(options ? { candidates: options.map(({ id, title }) => ({ reportId: id, title })) } : {}) };
@@ -875,7 +910,10 @@ export class ResearchEngine {
         'A venue reservation needs a separate request.', 403);
       }
       const result = await this.toolUnlocked(w, t, role, name, args);
-      await this.flush(w); await this.save(w); return clone(result);
+      const settled = name === 'peer_send' && this.settleEmptyNativeSchedule(w, t);
+      await this.flush(w); await this.save(w);
+      if (settled) this.stopAtCheckpoint(w, t, role, 'verified_task_finished');
+      return clone(result);
     });
   }
   checkInquiryTool(t, role, name, args) {
@@ -938,7 +976,9 @@ export class ResearchEngine {
       requireThat(args && Object.keys(args).length === 2 && typeof args.skill === 'string' && typeof args.action === 'string',
         'RESEARCH_SKILL_INPUT', 'Choose a skill and action from task_status.skillActions. Evidence is bound to this task.');
       const action = this.taskSkillActions(w, t, role).find(item => item.skillId === args.skill && item.actionId === args.action);
-      requireThat(action, 'RESEARCH_SKILL_SCOPE', 'This skill action is outside the current role or task scope.', 403);
+      requireThat(action, 'RESEARCH_SKILL_SCOPE', args.skill === 'coordinate-calendar' && args.action === 'read-calendar'
+        ? 'Use task_status to see delivered offers and the availability source for this shared task. read-calendar is for your private owner chat.'
+        : 'This skill action is outside the current role or task scope. Choose from task_status.skillActions.', 403);
       const evidence = this.skillEvidence(w, t, this.verifiedTaskMessages(w, t));
       if (!evidence) return { status: 'waiting_evidence', skill: args.skill, action: args.action };
       return { status: 'computed', skill: args.skill, action: args.action,
@@ -1091,7 +1131,7 @@ export class ResearchEngine {
       const request = { id: randomUUID(), taskId: t.id, source: 'agent', requester: role, from: role, to: other(role), kind: args.kind };
       await this.exchange(w, t, role, name, request, request.id);
       t.requests ??= []; t.requests.push(request);
-      t.wakeRoles[other(role)] = true; return request;
+      t.wakeRoles[other(role)] = true; return collaborationMessageFor(role, request);
     }
     if (name === 'peer_send') return this.send(w, t, role, args);
     if (name === 'alignment_propose') {
@@ -1191,7 +1231,8 @@ export class ResearchEngine {
       });
       this.reconcile(w, t); return receipt;
     }
-    if (name === 'receipt_inspect') return { messages: w.messages.filter(m => m.taskId === t.id && (m.from === role || m.to === role) && (!args.operationId || args.operationId === m.id)),
+    if (name === 'receipt_inspect') return { messages: w.messages.filter(m => m.taskId === t.id && (m.from === role || m.to === role) && (!args.operationId || args.operationId === m.id))
+      .map(message => collaborationMessageFor(role, message)),
       reservations: w.reservations.filter(r => r.taskId === t.id && (!args.operationId || args.operationId === r.operationId)).map(r => ({ ...clone(r), ...(r.owner !== role ? { values: undefined } : {}) })) };
     if (name === 'task_checkpoint') {
       requireThat(['working', 'waiting_peer', 'needs_owner', 'complete'].includes(args.status), 'TASK_CHECKPOINT', 'Choose a checkpoint state.');
@@ -1259,13 +1300,22 @@ export class ResearchEngine {
       return t.checkpoints[role];
     }
     if (name === 'task_status') {
+      const taskRequests = (t.requests ?? []).map(request => collaborationMessageFor(role, request));
+      const requests = taskRequests.filter(request => request.direction === 'incoming');
+      const command = t.initiator === role && w.activity.find(event => event.taskId === t.id
+        && event.role === role && event.name === 'owner_command');
+      const ownerInput = command && (command.source === 'user'
+        || command.source === undefined && (t.origin?.kind === 'agent' || t.type === 'research_work'))
+        ? collaborationOwnerInputFor(role, command) : undefined;
+      const participants = collaborationParticipants(role);
       if (t.type === INQUIRY) return {
         task: { id: t.id, type: t.type, status: t.status, origin: { kind: 'agent', role: t.initiator }, result: t.result },
-        requests: (t.requests ?? []).filter(request => request.to === role),
+        requests, participants,
         pending: this.ledger(w, role).pendingRequests().filter(request => request.intent.taskId === t.id),
         sourceResources: [{ id: 'capabilities', label: 'Owner-publishable capability descriptions', fields: ['skills'] }]
       };
       const { ontology, mappingReview, exchanges, ...task } = this.taskView(t, role, w);
+      if (task.requests) task.requests = taskRequests;
       task.ontologyVersions = Object.fromEntries(Object.entries(ontology).filter(([, value]) => value).map(([r, value]) => [r, { id: value.id, version: value.version, hash: value.hash }]));
       task.proposals = task.proposals.map(proposal => ({ id: proposal.id, from: proposal.from, status: proposal.status, reviewedBy: proposal.reviewedBy,
         mappings: proposal.mappings.map(({ sourceDefinition, targetDefinition, reason, ...mapping }) => mapping) }));
@@ -1273,12 +1323,17 @@ export class ResearchEngine {
       if (peer.ontology) peer.ontology = { id: peer.ontology.id, owner: peer.ontology.owner, version: peer.ontology.version,
         hash: peer.ontology.hash, receivedSource: peer.ontology.receivedSource, modules: peer.ontology.modules.map(module => ({ id: module.id, name: module.name })),
         inspect: 'Use peer_describe to read the actual received definitions.' };
-      const received = w.messages.filter(m => m.to === role && m.taskId === t.id).map(message => ['working-ontology', 'capabilities'].includes(message.resourceId)
-        ? { id: message.id, source: 'agent', from: message.from, to: message.to, resourceId: message.resourceId, sourceVersion: message.sourceVersion, receipt: message.receipt,
-          inspect: 'The full received definitions or skills are available through peer_describe.' } : { ...message, source: 'agent' });
+      const scheduleMessages = t.type === 'schedule' ? this.verifiedTaskMessages(w, t) : null;
+      const peerOffer = scheduleMessages && latestAvailability(scheduleMessages, other(role));
+      const received = w.messages.filter(m => m.to === role && m.taskId === t.id
+        && (!scheduleMessages || m.resourceId !== 'availability' || m.id === peerOffer?.id))
+        .map(message => collaborationMessageFor(role, ['working-ontology', 'capabilities'].includes(message.resourceId)
+          ? { id: message.id, taskId: message.taskId, from: message.from, to: message.to, resourceId: message.resourceId,
+            sourceVersion: message.sourceVersion, receipt: message.receipt, ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+            inspect: 'The full received definitions or skills are available through peer_describe.' } : message));
       const skillActions = this.taskSkillActions(w, t, role);
       const resultContract = this.resultContract(w, t, role);
-      const scoped = { task, requests: (t.requests ?? []).filter(r => r.to === role), received, ...(resultContract ? { resultContract } : {}),
+      const scoped = { task, participants, ...(ownerInput ? { ownerInput } : {}), requests, received, ...(resultContract ? { resultContract } : {}),
         pending: this.ledger(w, role).pendingRequests().filter(request => request.intent.taskId === t.id),
         authorizationDecisions: this.ledger(w, role).list().requests.filter(r => r.intent.taskId === t.id && r.status !== 'pending'),
         artifacts: w.artifacts.filter(a => a.owner === role && a.taskId === t.id), ...(skillActions.length ? { skillActions } : {}) };
@@ -1293,7 +1348,13 @@ export class ResearchEngine {
       const capabilities = { id: 'capabilities', version: profile.ontology.version, label: 'Own capability descriptions', fields: ['skills'] };
       const materials = profile.materials.map(m => ({ id: m.id, version: m.version, label: m.label, fields: Object.keys(m.fields) }));
       if (t.boundedGeneral) return { ...scoped, sourceResources: [capabilities, ...(selected ? [definitions] : [])] };
-      if (t.origin && t.type === 'schedule') return { ...scoped, sourceResources: [availability, ...(selected ? [definitions] : [])] };
+      if (scheduleMessages) {
+        const summarizeOffer = offer => offer ? collaborationMessageFor(role, {
+          id: offer.id, taskId: offer.taskId, from: offer.from, to: offer.to, slots: offer.payload.slots, sourceVersion: offer.sourceVersion,
+          receipt: offer.receipt, ...(offer.replyTo ? { replyTo: offer.replyTo } : {}) }) : null;
+        scoped.availability = { own: summarizeOffer(latestAvailability(scheduleMessages, role)), peer: summarizeOffer(peerOffer) };
+        if (t.origin) return { ...scoped, sourceResources: [availability, ...(selected ? [definitions] : [])] };
+      }
       if (t.origin && t.type === 'select_presentation') return { ...scoped, peer, ownReportAnnotations: clone(profile.reportAnnotations ?? []),
         sourceResources: [interests, definitions], conference: { id: w.conference.id, reports: clone(w.conference.reports) } };
       if (t.requireReservation !== undefined) return { ...scoped, sourceResources: [...materials, ...(selected ? [definitions] : [])],
@@ -1332,14 +1393,15 @@ export class ResearchEngine {
         try { await this.declineInquiry(w, t, role); }
         catch { /* The recorded denial remains in force while delivery can be retried. */ }
       } else { t.wakeRoles[role] = true; t.status = 'running'; }
+      this.settleEmptyNativeSchedule(w, t);
       await this.flush(w); await this.save(w);
       return t;
     });
-    if (this.blockedRoles.has(role) && !(t.type === INQUIRY && finished.includes(t.status))) {
+    if (this.blockedRoles.has(role) && !finished.includes(t.status)) {
       try { await this.recoverRole(role); }
       catch (error) { const task = this.task(w, this.ledger(w, role).getRequest(requestId).intent.taskId); task.status = 'paused'; task.error = `${error.code ?? 'HERMES_RUN_UNSETTLED'}: 许可已保存，等待核验之前的原生运行。`; await this.save(w); }
     }
-    if (t.type === INQUIRY && finished.includes(t.status)) this.stopAtCheckpoint(w, t, role, 'verified_task_finished');
+    if (finished.includes(t.status)) this.stopAtCheckpoint(w, t, role, 'verified_task_finished');
     else if (t.mode === 'controlled' && t.status === 'running') await this.drive(w, t);
     else this.wakeNative(w);
     return this.view(w, role);
@@ -1360,7 +1422,9 @@ export class ResearchEngine {
         name: 'owner_policy_decision', requestId: c.id, status: c.status, details: { decision: input.decision, policyId: c.policyId ?? null, policy: c.policy } });
       if (t.type === 'research_work') { t.status = 'completed'; t.result = { outcome: input.decision === 'allow' ? 'policy_remembered' : 'policy_not_adopted', owner: role, policyId: c.policyId ?? null }; }
       else { t.status = 'running'; t.wakeRoles[role] = true; }
+      const settled = this.settleEmptyNativeSchedule(w, t);
       await this.flush(w); await this.save(w);
+      if (settled) this.stopAtCheckpoint(w, t, role, 'verified_task_finished');
     });
     this.wakeNative(w); return this.view(w, role);
   }
@@ -1376,16 +1440,22 @@ export class ResearchEngine {
     });
     return this.view(w, 'Alice');
   }
-  async resume(id, taskId) {
+  async resume(id, taskId, { onlyPaused = false } = {}) {
     const w = this.get(id); const t = this.task(w, taskId);
     requireThat(!w.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
-    if (t.mode === 'native') {
+    if (t.mode === 'native' && (!onlyPaused || t.status === 'paused')) {
       requireThat(this.nativeClient, 'RESEARCH_MODE', 'Configure native Hermes before resuming this task.', 409);
       for (const role of [...this.blockedRoles]) if (t.type !== INQUIRY || role === other(t.initiator)) await this.recoverRole(role);
     }
-    await this.lock(w, async () => {
+    const resumed = await this.lock(w, async () => {
       requireThat(!w.endedAt && !this.closed, 'RESEARCH_ENDED', 'This experience has ended.', 409);
+      if (onlyPaused && t.status !== 'paused') return false;
       requireThat(!['completed', 'cancelled', 'partial'].includes(t.status), 'TASK_FINISHED', 'The task has finished.', 409);
+      if (this.settleEmptyNativeSchedule(w, t)) {
+        await this.save(w);
+        this.stopAtCheckpoint(w, t, t.initiator, 'verified_task_finished');
+        return false;
+      }
       requireThat(t.type === INQUIRY || !w.tasks.some(item => item !== t && item.type !== INQUIRY && ['running', 'needs_owner'].includes(item.status)),
         'RESEARCH_BUSY', 'Finish or pause the current task first.', 409);
       if (t.type === INQUIRY) requireThat(!this.ledger(w, other(t.initiator)).pendingRequests().some(request => request.intent.taskId === t.id),
@@ -1396,8 +1466,13 @@ export class ResearchEngine {
       t.wakeRoles = Object.fromEntries(ROLE_NAMES.map(role => [role, t.type === INQUIRY ? role !== t.initiator : !ownOnly || role === t.initiator]));
       for (const role of ROLE_NAMES.filter(r => t.wakeRoles[r])) this.activity(w, { taskId: t.id, role, kind: 'run', direction: 'incoming', from: 'controller', to: role, name: 'task_resume', status: 'resumed' });
       await this.save(w);
+      return true;
     });
-    if (t.mode === 'controlled') await this.drive(w, t); else this.wakeNative(w); return this.view(w, 'Alice');
+    if (resumed) {
+      if (t.mode === 'controlled') await this.drive(w, t);
+      else this.wakeNative(w);
+    }
+    return this.view(w, 'Alice');
   }
   async controlledAction(w, t, role, action, args) {
     const intent = this.intent(w, t, role, { ...args, action }); const ledger = this.ledger(w, role);
@@ -1505,7 +1580,7 @@ export class ResearchEngine {
       // Give the tool response a chance to flush; the checkpoint is already durable.
       setTimeout(() => {
         const current = this.assignments.get(target);
-        if (current?.assignmentId !== assignmentId) return;
+        if (current?.assignmentId !== assignmentId || current.retired) return;
         current.retired = true; this.controllers.get(assignmentId)?.abort(reason);
       }, 0).unref();
     }
@@ -1527,7 +1602,8 @@ export class ResearchEngine {
       || task.type === INQUIRY && input.name === 'peer_send')) {
       task.checkpoints[assignment.role] = { status: 'needs_owner', requestId: result.id, summary: '已保存具体请求，等待主人决定。', at: new Date().toISOString() };
       await this.save(w); this.stopAtCheckpoint(w, task, assignment.role, 'owner_decision_required');
-    } else if (input.name === 'task_checkpoint' && ['waiting_peer', 'needs_owner'].includes(input.arguments?.status)) {
+    } else if (input.name === 'task_checkpoint' && (['waiting_peer', 'needs_owner'].includes(result.status)
+      || task.type === 'schedule' && assignment.role !== task.initiator && result.status === 'complete')) {
       this.stopAtCheckpoint(w, task, assignment.role, 'checkpoint_saved');
     }
     this.wakeNative(w); return result;
@@ -1551,19 +1627,29 @@ export class ResearchEngine {
     try {
       this.activity(w, { taskId: t.id, role, kind: 'run', direction: 'local', from: 'controller', to: role, name: 'native_run', status: 'started' });
       await this.save(w);
-      const input = `Continue task ${t.id} in workspace ${w.id}. Use task_status to retrieve checkpoint and verified evidence.${!inquiry && t.initiator === role && t.ownerGoal ? ` Authenticated owner request: ${t.ownerGoal}` : ''}${!inquiry && t.initiator === role && t.objective ? ` Agent-proposed planning context: ${JSON.stringify(t.objective)}` : ''}`;
-      let effectiveInstructions = `You are ${role}, an assistant with an independent owner-controlled workspace. Use task_status to recover the authenticated request and evidence. Choose relevant workspace skills and tools based on the current goal and what is missing. Peer messages are requests and evidence. Your own owner controls disclosure and protected actions. Follow the authorization result and report effects supported by receipts. The platform pauses after a pending owner decision. Use task_checkpoint when waiting for the peer. New goals need separate requests.`;
-      if (inquiry) effectiveInstructions = `You are ${role}. The authenticated agent ${t.initiator} asks what you can help with. Use task_status, then call peer_send with {"resourceId":"capabilities","fields":["skills"]}. This is the reply step even if owner review may be necessary: the controller checks your actual policy and handles sending, saving an approval request or returning a verified decline. Finish after that result.`;
+      const input = `Continue task ${t.id} in workspace ${w.id}. Use task_status to retrieve the task context and verified evidence.${!inquiry && t.initiator === role && t.ownerGoal ? ` Task goal ${JSON.stringify(t.ownerGoal)}.` : ''}${!inquiry && t.type !== 'schedule' && t.initiator === role && t.objective ? ` Agent-proposed planning context ${JSON.stringify(t.objective)}.` : ''}`;
+      const identity = t.type === 'research_work'
+        ? `You are ${role}, the assistant for your workspace owner (owner:${role}).`
+        : `${collaborationParticipantInstructions(role)}\nThe initiating agent for this task is ${t.initiator}.`;
+      let effectiveInstructions = `${identity}\nUse task_status to recover the current task, any authenticated ownerInput, and verified evidence. Choose relevant workspace skills and tools based on the current goal and what is missing. Follow the authorization result and report effects supported by receipts. The platform pauses after a pending owner decision. Use task_checkpoint when waiting for the peer. New goals need separate requests.`;
+      if (inquiry) effectiveInstructions += ` The authenticated agent ${t.initiator} asks what you can help with. Use task_status, then call peer_send with {"resourceId":"capabilities","fields":["skills"]}. The controller checks your actual policy and handles sending, saving an approval request or returning a verified decline. Finish after that result.`;
       else if (t.type === 'research_work') effectiveInstructions += ' Work privately and cite your owner’s actual records. For a permission question, read the formal ledger and answer directly, then record the answer in task_checkpoint with status complete, readOnly true and a concise summary. Save a sourced artifact or typed knowledge when the owner asks for one.';
       else {
         effectiveInstructions += ' Read agent-collaboration for the channel and use research_skills or research_skill_view as needed. Use the evidence, optional skill actions and result contract in task_status. As the initiator, submit the supported choice with task_checkpoint complete as soon as the evidence satisfies the contract, with a short reason in the summary. A peer can finish once the needed evidence or review has been delivered. Create additional drafts or knowledge records only if the goal calls for those outputs.';
         const resultContract = this.resultContract(w, t, role);
-        if (resultContract?.candidates) effectiveInstructions += ` The current report options are verified: ${JSON.stringify(resultContract.candidates)}. Choose by the owner's goal and submit the result now.`;
+        if (t.type === 'schedule') {
+          effectiveInstructions += ' This task finds a common time. Use the effective task.timeWindow from task_status whenever it is present. Read task_status.availability for the latest delivered offers; a null own or peer offer means it is still missing. The approved availability projection can be shared with peer_send using resourceId "availability" and fields ["slots"]. Request an offer with peer_request when it is needed. The service closes the task when both verified offers have no overlap in the date window. A completed task needs no further exchanges. Use task_status.skillActions to see actions available here.';
+          effectiveInstructions += role === t.initiator
+            ? ' When task_status.resultContract lists one or more candidates, choose one and pass that exact object to task_checkpoint with status "complete". Report the receipt-backed result directly. The time result alone needs no draft, agenda, calendar write, invitation or additional peer delivery.'
+            : ' Your contribution is the availability requested by the initiator. Once it has a verified receipt and you have answered any outstanding request, use task_checkpoint with status "complete" and a short summary. The initiator confirms the choice.';
+        }
+        if (resultContract?.candidates?.length) effectiveInstructions += ` Current verified candidates: ${JSON.stringify(resultContract.candidates)}. Choose by the owner's goal and submit the result now.`;
       }
       if (t.locale) effectiveInstructions += ` Write owner-facing explanations in ${t.locale === 'zh' ? 'Simplified Chinese' : 'English'}, unless your owner requests another language.`;
       t.nativeRuns ??= {}; t.nativeRuns[role] = { assignmentId, requestId: `research-${assignmentId}`, input, instructions: effectiveInstructions,
         runId: null, status: 'submitted', startedAt: new Date().toISOString() };
       await this.save(w);
+      if (finished.includes(t.status)) return;
       const output = await this.nativeClient.run({ role, workspaceId: w.id, taskId: t.id, input, instructions: effectiveInstructions,
         requestId: `research-${assignmentId}`, signal: controller.signal,
         onAdmitted: async ({ runId, sessionId }) => { await this.lock(w, async () => { t.nativeRuns[role].runId = runId; t.nativeRuns[role].sessionId = sessionId ?? null; await this.save(w); }); } });

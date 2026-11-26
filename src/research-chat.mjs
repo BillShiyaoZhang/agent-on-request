@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { requireThat } from './errors.mjs';
+import { collaborationParticipantInstructions } from './research-participants.mjs';
+import { collaborationMessageFor } from './research-message-context.mjs';
 
 const roles = ['Alice', 'Bob'];
 const requestedOutcomes = ['shared_time', 'shared_presentation', 'discussion_plan', 'discussion_booking', 'general', 'capabilities'];
@@ -12,8 +14,12 @@ const sessionPattern = /^[A-Za-z0-9_-]{1,160}$/;
 const runPattern = /^run_[A-Za-z0-9_-]{1,160}$/;
 const skillPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const knowledgeIdPattern = /^[A-Za-z0-9:_-]{1,160}$/;
-const agentTools = ['peer_inquiry', 'collaboration_request', 'workspace_calendar', 'skill_action', 'owner_authorization_list', 'owner_knowledge_search'];
+const agentTools = ['peer_inquiry', 'collaboration_request', 'collaboration_status', 'workspace_calendar', 'skill_action', 'owner_authorization_list', 'owner_knowledge_search'];
 const calendarAction = { skill: 'coordinate-calendar', action: 'read-calendar' };
+const continuation = /^(?:继续(?:吧|这个任务)?|continue|keep going)[。.!！\s]*$/iu;
+const finalStatuses = new Set(['completed', 'partial', 'cancelled']);
+const skillFailures = new Set(['CHAT_SKILL_INPUT', 'CHAT_SKILL_SCOPE', 'WORKSPACE_SKILL_SCOPE']);
+const chatSkillRetryLimit = 4;
 const demoTimeZone = 'Asia/Shanghai';
 const demoDate = new Intl.DateTimeFormat('en-CA', { timeZone: demoTimeZone });
 const now = () => new Date().toISOString();
@@ -34,17 +40,59 @@ function ownerKnowledgeArguments(args) {
   return { ...args, ...(query ? { query } : {}) };
 }
 
+function collaborationMessage(task, turn, phase, at) {
+  const zh = turn.locale === 'zh';
+  const t = (cn, en) => zh ? cn : en;
+  const { taskId, recipient, result, pendingOwners = [] } = task;
+  const status = phase !== 'accepted' ? task.status : task.deliveredAt ? 'running' : 'starting';
+  const meeting = result?.meeting;
+  const window = task.timeWindow;
+  let message;
+  if (phase === 'accepted') {
+    message = task.deliveredAt ? t(`已发给 ${recipient}，正在协调。`, `Delivered to ${recipient}. Coordination is underway.`)
+      : t(`已启动与 ${recipient} 的协作任务。`, `Started a collaboration task with ${recipient}.`);
+  } else if (result?.outcome === 'common_time_found' && meeting) {
+    const time = [meeting.date ?? meeting.day, meeting.time, window?.timeZone].filter(Boolean).join(' ');
+    message = t(`已核验双方共同空闲时段：${time}。`, `Verified shared availability: ${time}.`);
+  } else if (result?.outcome === 'no_common_time') {
+    const range = window && (window.startDate === window.endDate ? window.startDate : `${window.startDate} – ${window.endDate}`);
+    message = range
+      ? t(`已核验双方在 ${range} 的空档，范围内没有符合要求的未来时段。`, `Both offers were verified. No future shared interval in ${range} meets the request.`)
+      : t('已核验双方提供的空档，没有符合要求的共同时间。', 'Both offers were verified. No common interval meets the request.');
+  } else {
+    message = {
+      running: t(`正在继续与 ${recipient} 协调。`, `Continuing the collaboration with ${recipient}.`),
+      needs_owner: pendingOwners.length
+        ? t(`等待 ${pendingOwners.join('、')} 主人决定。`, `Waiting for an owner decision from ${pendingOwners.join(', ')}.`)
+        : t('等待主人决定。', 'Waiting for an owner decision.'),
+      paused: t('协作任务暂停，可以继续原任务。', 'The collaboration is paused. The same task can be resumed.'),
+      completed: t('协作已完成，结果已记录。', 'The collaboration is complete and the result has been recorded.'),
+      partial: t('协作已结束，记录了部分结果。', 'The collaboration has ended with a partial result.'),
+      cancelled: t('协作任务已结束。', 'The collaboration task has ended.'),
+    }[status] ?? t('协作正在进行。', 'The collaboration is in progress.');
+  }
+  return { id: `${turn.request_id}:collaboration:${phase}`, requestId: turn.request_id, role: 'assistant',
+    kind: 'collaboration_status', taskId, recipient, status, phase, at, text: message,
+    ...(window && { timeWindow: window }),
+    ...(task.initialRequestId && { initialRequestId: task.initialRequestId }),
+    ...(phase !== 'accepted' && pendingOwners.length && { pendingOwners }),
+    ...(phase === 'result' && result && { result }) };
+}
+
 function instructions(role, locale, scope, { collaborationAvailable, skillActionsAvailable, authorizationAvailable, knowledgeAvailable }) {
   const profile = scope?.profile?.role === role ? scope.profile : null;
   const parts = [
     knowledgeAvailable
       ? "You are Bob, the owner's personal Hermes assistant in this private workspace conversation. Follow your owner's request and use the configured tools when useful."
       : `You are ${role}'s regular Hermes research assistant in this visitor's private conversation. Follow your owner's request and use the configured tools when useful.`,
+    ...(collaborationAvailable ? [collaborationParticipantInstructions(role),
+      `The current chat input is an authenticated incoming user message from owner:${role} addressed to ${role}.`] : []),
     locale === 'zh' ? 'Reply in Simplified Chinese unless your owner requests another language.' : 'Reply in English unless your owner requests another language.',
     collaborationAvailable
-      ? `Use collaboration_request to contact the paired agent, following agent-collaboration. Set the objective and the matching outcome contract for the owner's intended result. When the owner asks for a concrete deliverable, use its result contract and gather any needed information within that collaboration. Set outcome to capabilities only if the capability catalog itself is the requested result. Disclosure and protected actions use the owning agent's approvals and receipts.`
+      ? `Use collaboration_request to contact the paired agent, following agent-collaboration. Set the smallest objective and the matching outcome contract for the owner's intended result. Set outcome to capabilities only if the capability catalog itself is the requested result. Once the service accepts a task, the platform acknowledges it to your owner and runs the collaboration separately. Use collaboration_status to read progress or the result of an existing task, including follow-up requests. task_status, peer_send and task_checkpoint are tools for the separate task run, and are not skill_action names. Disclosure and protected actions use the owning agent's approvals and receipts.`
       : 'This private chat gives you no permission to exchange information or act on behalf of the other owner. You may help your owner prepare for a collaboration here.'
   ];
+  if (collaborationAvailable) parts.push('For a shared-time request, use only explicitly requested dates in the objective and timeWindow. Leave timeWindow empty when the owner gives no dates so the service searches the upcoming default window.');
   if (skillActionsAvailable || collaborationAvailable) parts.push(`Today's date in ${demoTimeZone} is ${demoDate.format(new Date())}.`);
   if (skillActionsAvailable) parts.push('Use the installed workspace skills and skill_action for questions that need current local records. Cite the data returned by tools and leave missing records unspecified.');
   if (authorizationAvailable) parts.push("For your owner's questions about their permissions, read the formal records with owner_authorization_list and answer privately in chat. Cite the record IDs when helpful. Reading the ledger has no approval or execution effect.");
@@ -60,7 +108,7 @@ function instructions(role, locale, scope, { collaborationAvailable, skillAction
         })),
       ...(!knowledgeAvailable && { knowledge: {
         nodes: array(profile.knowledge?.nodes).slice(0, 36), edges: array(profile.knowledge?.edges).slice(0, 48)
-      }, received: array(scope.received).slice(-12) }),
+      }, received: array(scope.received).slice(-12).map(message => collaborationMessageFor(role, message)) }),
       skills: array(profile.skills).slice(0, 30).map(skill => ({ id: text(skill.id, 100), name: text(skill.name ?? skill.label, 160) })),
     };
     const evidence = Object.entries(known).map(([key, value]) => `${key}: ${JSON.stringify(value).slice(0, 18_000)}`);
@@ -69,7 +117,8 @@ function instructions(role, locale, scope, { collaborationAvailable, skillAction
   return parts.join('\n');
 }
 
-export function createResearchChat({ directory, persist = true, nativeClient, collaborate, runSkillAction, readPermissions, searchKnowledge } = {}) {
+export function createResearchChat({ directory, persist = true, nativeClient, collaborate, readCollaborations, resumeCollaboration,
+  runSkillAction, readPermissions, searchKnowledge } = {}) {
   const jobs = new Map();
   const inventories = new Map();
   let db;
@@ -84,21 +133,33 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     return db?.prepare('SELECT session_id, ended FROM conversations WHERE workspace_id = ? AND owner = ?').get(workspaceId, role);
   }
 
+  const collaborations = (workspaceId, role) => readCollaborations?.(workspaceId, role) ?? [];
+
   function view(workspaceId, role) {
     checkScope(workspaceId, role);
     if (!db) return { available: false, status: 'idle', messages: [] };
     const current = conversation(workspaceId, role);
-    const turns = db.prepare(`SELECT request_id,input,status,output,error_code,created_at,finished_at FROM turns
+    const turns = db.prepare(`SELECT request_id,admission_id,input,status,output,error_code,created_at,finished_at,locale,task_update FROM turns
       WHERE workspace_id = ? AND owner = ? ORDER BY seq DESC LIMIT 65`)
       .all(workspaceId, role).reverse();
     const latest = turns.at(-1);
-    const messages = turns.flatMap(turn => [
-      { id: `${turn.request_id}:user`, role: 'user', text: turn.input, at: turn.created_at },
-      ...(turn.output ? [{ id: `${turn.request_id}:assistant`, role: 'assistant', text: turn.output, at: turn.finished_at }] : [])
-    ]);
+    const byAdmission = new Map(collaborations(workspaceId, role).map(task => [task.admissionId, task]));
+    const messages = turns.flatMap(turn => {
+      const incoming = { id: `${turn.request_id}:user`, role: 'user', text: turn.input, at: turn.created_at };
+      const task = byAdmission.get(turn.admission_id);
+      if (task) return [incoming, collaborationMessage(task, turn, 'accepted', task.deliveredAt ?? task.createdAt),
+        ...(task.resultAt && finalStatuses.has(task.status) ? [collaborationMessage(task, turn, 'result', task.resultAt)] : [])];
+      if (turn.task_update) return [incoming, JSON.parse(turn.task_update)];
+      return [incoming, ...(turn.output ? [{ id: `${turn.request_id}:assistant`, role: 'assistant', text: turn.output, at: turn.finished_at }] : [])];
+    }).sort((a, b) => a.at.localeCompare(b.at));
+    const handedOff = latest && byAdmission.has(latest.admission_id) && latest.status !== 'running';
+    const hasError = !current?.ended && latest?.error_code && !handedOff;
     return { available: Boolean(nativeClient) && !current?.ended, messages,
-      status: current?.ended || !latest || latest.status === 'completed' ? 'idle' : latest.status,
-      ...(!current?.ended && latest?.error_code ? { error: { code: latest.error_code, message: 'The Hermes turn did not finish. Send a new message to continue.' } } : {}) };
+      status: current?.ended || !latest || latest.status === 'completed' || handedOff ? 'idle' : latest.status,
+      ...(hasError && { error: { code: latest.error_code, requestId: latest.request_id,
+        message: latest.error_code === 'CHAT_TOOL_RETRY_LIMIT'
+          ? latest.locale === 'zh' ? '已结束重复失败的工具调用，可以发送新消息。' : 'Repeated tool calls were stopped. You can send a new message.'
+          : 'The Hermes turn did not finish. Send a new message to continue.' } }) };
   }
 
   async function inventory(role) {
@@ -113,9 +174,14 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
 
   function launch(turn, sessionId) {
     const key = scopeKey(turn.workspace_id, turn.owner);
-    if (closed || jobs.has(key)) return;
+    if (closed || conversation(turn.workspace_id, turn.owner)?.ended) return;
+    const prior = jobs.get(key);
+    if (prior) {
+      void prior.done.then(() => launch(turn, sessionId));
+      return;
+    }
     const controller = new AbortController();
-    const job = { controller, runId: turn.run_id, turn, sessionId };
+    const job = { controller, runId: turn.run_id, turn, sessionId, skillErrors: 0 };
     const { workspace_id: workspaceId, owner: role } = turn;
     jobs.set(key, job);
     job.done = Promise.resolve().then(async () => {
@@ -130,13 +196,26 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
         const output = await nativeClient.run({ role, sessionId, requestId: `demo-${turn.admission_id}`, text: turn.input,
           instructions: turn.instructions, runId: turn.run_id, signal: controller.signal, onAdmitted, onObserved });
         if (controller.signal.aborted) return;
-        db.prepare("UPDATE turns SET status = 'completed', output = ?, finished_at = ? WHERE seq = ?").run(output, now(), turn.seq);
+        db.prepare("UPDATE turns SET status = 'completed', output = ?, finished_at = ? WHERE seq = ? AND status = 'running'").run(output, now(), turn.seq);
       } catch (error) {
         if (controller.signal.aborted) return;
         const code = typeof error?.code === 'string' && /^HERMES_CHAT_[A-Z_]+$/.test(error.code) ? error.code : 'HERMES_CHAT_FAILED';
-        db.prepare("UPDATE turns SET status = 'failed', error_code = ?, finished_at = ? WHERE seq = ?").run(code, now(), turn.seq);
-      } finally { jobs.delete(key); }
+        db.prepare("UPDATE turns SET status = 'failed', error_code = ?, finished_at = ? WHERE seq = ? AND status = 'running'").run(code, now(), turn.seq);
+      } finally {
+        clearTimeout(job.stopTimer);
+        try {
+          if (job.runId && controller.signal.reason === 'chat_turn_settled') await nativeClient.stop?.(role, job.runId);
+        } finally { jobs.delete(key); }
+      }
     });
+  }
+
+  function settleChatTurn(job, errorCode = null) {
+    if (job.stopTimer || job.controller.signal.aborted) return;
+    db.prepare("UPDATE turns SET status = ?, error_code = ?, finished_at = ? WHERE seq = ? AND status = 'running'")
+      .run(errorCode ? 'failed' : 'completed', errorCode, now(), job.turn.seq);
+    // Commit the user-visible response first and let the tool callback reply before stopping Hermes.
+    job.stopTimer = setTimeout(() => job.controller.abort('chat_turn_settled'), 0).unref();
   }
 
   async function init() {
@@ -152,14 +231,31 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
       CREATE TABLE IF NOT EXISTS turns (
         seq INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL, owner TEXT NOT NULL, request_id TEXT NOT NULL, admission_id TEXT NOT NULL,
         input TEXT NOT NULL, instructions TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL, output TEXT, error_code TEXT,
-        created_at TEXT NOT NULL, finished_at TEXT, locale TEXT NOT NULL DEFAULT 'en', UNIQUE(workspace_id, owner, request_id)
+        created_at TEXT NOT NULL, finished_at TEXT, locale TEXT NOT NULL DEFAULT 'en', task_update TEXT, UNIQUE(workspace_id, owner, request_id)
       );
       CREATE INDEX IF NOT EXISTS turns_conversation ON turns(workspace_id, owner, seq);`);
     if (!db.prepare("SELECT 1 FROM pragma_table_info('turns') WHERE name = 'locale'").get()) {
       db.exec("ALTER TABLE turns ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
     }
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('turns') WHERE name = 'task_update'").get()) {
+      db.exec('ALTER TABLE turns ADD COLUMN task_update TEXT');
+    }
     for (const turn of db.prepare(`SELECT turns.*, conversations.session_id FROM turns JOIN conversations USING (workspace_id, owner)
-      WHERE turns.status = 'running' AND conversations.ended = 0 ORDER BY turns.seq`).all()) launch(turn, turn.session_id);
+      WHERE turns.status = 'running' AND conversations.ended = 0 ORDER BY turns.seq`).all()) {
+      if (collaborations(turn.workspace_id, turn.owner).some(task => task.admissionId === turn.admission_id)) {
+        db.prepare("UPDATE turns SET status = 'completed', finished_at = ? WHERE seq = ?").run(now(), turn.seq);
+        if (turn.run_id) await nativeClient.stop?.(turn.owner, turn.run_id);
+      } else launch(turn, turn.session_id);
+    }
+  }
+
+  function continuationTask(workspaceId, role) {
+    const last = db.prepare(`SELECT admission_id, input, task_update FROM turns
+      WHERE workspace_id = ? AND owner = ? ORDER BY seq DESC LIMIT 1`).get(workspaceId, role);
+    if (!last) return undefined;
+    const tasks = collaborations(workspaceId, role);
+    if (last.task_update) return tasks.find(task => task.taskId === JSON.parse(last.task_update).taskId);
+    return tasks.find(task => task.admissionId === last.admission_id) ?? (continuation.test(last.input) ? tasks.at(-1) : undefined);
   }
 
   async function send(workspaceId, role, input, { scope } = {}) {
@@ -181,6 +277,26 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     }
     const active = db.prepare("SELECT 1 FROM turns WHERE workspace_id = ? AND owner = ? AND status = 'running'").get(workspaceId, role);
     requireThat(!active, 'CHAT_BUSY', 'Wait for the current response to finish.', 409);
+    const task = continuation.test(message) && continuationTask(workspaceId, role);
+    if (task) {
+      const turn = { request_id: requestId, locale };
+      const reply = snapshot => collaborationMessage(snapshot, turn, finalStatuses.has(snapshot.status) ? 'result' : 'progress', now());
+      const createdAt = now();
+      db.prepare(`INSERT INTO turns(workspace_id,owner,request_id,admission_id,input,instructions,status,created_at,finished_at,locale,task_update)
+        VALUES(?,?,?,?,?,'','completed',?,?,?,?)`)
+        .run(workspaceId, role, requestId, randomUUID(), message, createdAt, createdAt, locale, JSON.stringify(reply(task)));
+      if (task.status === 'paused' && resumeCollaboration) {
+        try {
+          await resumeCollaboration(workspaceId, role, task.taskId);
+          const refreshed = collaborations(workspaceId, role).find(item => item.taskId === task.taskId);
+          if (refreshed) db.prepare('UPDATE turns SET task_update = ?, finished_at = ? WHERE workspace_id = ? AND owner = ? AND request_id = ?')
+            .run(JSON.stringify(reply(refreshed)), now(), workspaceId, role, requestId);
+        } catch (error) {
+          if (!['RESEARCH_BUSY', 'RESEARCH_OWNER_REQUIRED', 'RESEARCH_ENDED'].includes(error?.code)) throw error;
+        }
+      }
+      return view(workspaceId, role);
+    }
     const prompt = instructions(role, locale, scope, { collaborationAvailable: Boolean(collaborate),
       skillActionsAvailable: Boolean(runSkillAction), authorizationAvailable: Boolean(readPermissions),
       knowledgeAvailable: role === 'Bob' && Boolean(searchKnowledge) });
@@ -192,7 +308,8 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
   }
 
   async function agentTool(role, input) {
-    requireThat(db && !closed && (collaborate || runSkillAction || readPermissions || searchKnowledge), 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent tools are not available in this chat.', 503);
+    requireThat(db && !closed && (collaborate || readCollaborations || runSkillAction || readPermissions || searchKnowledge),
+      'CHAT_COLLABORATION_UNAVAILABLE', 'Agent tools are not available in this chat.', 503);
     requireThat(roles.includes(role) && input && Object.keys(input).every(key => ['sessionId', 'runId', 'name', 'arguments'].includes(key))
       && agentTools.includes(input.name) && typeof input.sessionId === 'string' && sessionPattern.test(input.sessionId)
       && typeof input.runId === 'string' && runPattern.test(input.runId),
@@ -211,6 +328,18 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     const args = input.arguments;
     const workspaceId = job.turn.workspace_id;
     const scope = { workspaceId, role, turn: job.turn };
+    if (input.name === 'collaboration_status') {
+      requireThat(readCollaborations, 'CHAT_COLLABORATION_UNAVAILABLE', 'Collaboration status is not available in this chat.', 503);
+      requireThat(args && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).every(key => key === 'taskId')
+        && (args.taskId === undefined || typeof args.taskId === 'string' && workspacePattern.test(args.taskId)),
+      'CHAT_COLLABORATION_STATUS_INPUT', 'Provide a task ID or leave it empty to read the latest collaboration.', 422);
+      const tasks = collaborations(workspaceId, role);
+      const task = args.taskId ? tasks.find(item => item.taskId === args.taskId) : tasks.at(-1);
+      requireThat(!args.taskId || task, 'CHAT_COLLABORATION_NOT_FOUND', 'This task is not in the authenticated owner conversation.', 404);
+      if (!task) return { task: null };
+      const { admissionId, ...currentTask } = task;
+      return { task: currentTask };
+    }
     if (input.name === 'owner_authorization_list') {
       requireThat(readPermissions, 'CHAT_AUTHORIZATION_UNAVAILABLE', 'Owner permission records are not available in this chat.', 503);
       requireThat(args && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0,
@@ -222,16 +351,23 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
       return searchKnowledge(scope, ownerKnowledgeArguments(args));
     }
     if (input.name === 'skill_action' || input.name === 'workspace_calendar') {
-      requireThat(runSkillAction, 'CHAT_SKILL_UNAVAILABLE', 'Workspace skill actions are not available in this chat.', 503);
-      requireThat(args && typeof args === 'object' && !Array.isArray(args), 'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill action.', 422);
-      // Older persisted turns can still call the calendar alias during an image upgrade.
-      if (input.name === 'workspace_calendar') {
-        requireThat(Object.keys(args).length === 0, 'CHAT_SKILL_INPUT', 'The calendar alias takes no arguments.', 422);
-        return runSkillAction(scope, calendarAction);
+      try {
+        requireThat(runSkillAction, 'CHAT_SKILL_UNAVAILABLE', 'Workspace skill actions are not available in this chat.', 503);
+        requireThat(args && typeof args === 'object' && !Array.isArray(args), 'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill action.', 422);
+        // Older persisted turns can still call the calendar alias during an image upgrade.
+        if (input.name === 'workspace_calendar') {
+          requireThat(Object.keys(args).length === 0, 'CHAT_SKILL_INPUT', 'The calendar alias takes no arguments.', 422);
+          return await runSkillAction(scope, calendarAction);
+        }
+        requireThat(!['task_status', 'task_checkpoint', 'peer_send', 'peer_request', 'find-overlap', 'collaboration_status'].includes(args.action),
+          'CHAT_SKILL_SCOPE', 'Use collaboration_status to read a task in chat. Task actions run in the separate collaboration.', 403);
+        requireThat(Object.keys(args).length === 2 && [args.skill, args.action].every(value => typeof value === 'string' && skillPattern.test(value)),
+          'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill and action. The service supplies its own data.', 422);
+        return await runSkillAction(scope, args);
+      } catch (error) {
+        if (skillFailures.has(error?.code) && ++job.skillErrors >= chatSkillRetryLimit) settleChatTurn(job, 'CHAT_TOOL_RETRY_LIMIT');
+        throw error;
       }
-      requireThat(Object.keys(args).length === 2 && [args.skill, args.action].every(value => typeof value === 'string' && skillPattern.test(value)),
-        'CHAT_SKILL_INPUT', 'Choose a reviewed workspace skill and action. The service supplies its own data.', 422);
-      return runSkillAction(scope, args);
     }
     requireThat(collaborate, 'CHAT_COLLABORATION_UNAVAILABLE', 'Agent collaboration is not available in this chat.', 503);
     const expectedPeer = role === 'Alice' ? 'Bob' : 'Alice';
@@ -240,7 +376,9 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     if (input.name === 'peer_inquiry') {
       requireThat(args.topic === 'capabilities' && Object.keys(args).every(key => ['recipient', 'topic'].includes(key)),
         'CHAT_COLLABORATION_INPUT', 'Ask for the paired agent’s capabilities.', 422);
-      return collaborate(scope, args, input.name);
+      const accepted = await collaborate(scope, args, input.name);
+      if (readCollaborations) settleChatTurn(job);
+      return accepted;
     }
     requireThat(Object.keys(args).every(key => ['recipient', 'objective', 'outcome', 'durationMinutes', 'timeWindow'].includes(key)),
       'CHAT_COLLABORATION_INPUT', 'Supply the delegated goal and any requested outcome.', 422);
@@ -248,8 +386,11 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     requireThat(objective.length > 0 && objective.length <= 1000 && (args.outcome === undefined || requestedOutcomes.includes(args.outcome))
       && (args.outcome === 'shared_time' || args.durationMinutes === undefined && args.timeWindow === undefined),
     'CHAT_COLLABORATION_INPUT', 'Use a short objective and include scheduling constraints only for a shared-time outcome.', 422);
-    if (args.outcome === 'capabilities') return collaborate(scope, { recipient: expectedPeer, topic: 'capabilities' }, 'peer_inquiry');
-    return collaborate(scope, { ...args, objective }, input.name);
+    const accepted = args.outcome === 'capabilities'
+      ? await collaborate(scope, { recipient: expectedPeer, topic: 'capabilities' }, 'peer_inquiry')
+      : await collaborate(scope, { ...args, objective }, input.name);
+    if (readCollaborations) settleChatTurn(job);
+    return accepted;
   }
 
   async function end(workspaceId) {

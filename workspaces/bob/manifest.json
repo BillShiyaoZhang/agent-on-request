@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Bob",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "name": "Bob",
   "field": "人机交互",
   "description": "An assistant for a human-computer interaction researcher, with source-backed work and everyday records.",
@@ -26,7 +26,7 @@
       "description": "Trusted initializer rule templates; a new experience binds owner/project. No decisions, grants or uses are carried over."
     },
     "skills/agent-collaboration/SKILL.md": {
-      "sha256": "b7ae7fc1f9a82f301e6ba9f29725d3dbd188eb9ec9baea21943eb63a050c0597",
+      "sha256": "b8a89e204cee36fa068dcab8b14f12d7c4b35edcb1b374834bea5213dbffdb31",
       "description": "Reviewed workspace seed file."
     },
     "skills/authorization-memory/SKILL.md": {
@@ -42,7 +42,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/SKILL.md": {
-      "sha256": "3f90eb1c6e34b028b85afcb600379194b349ca37c19a5387d9c0b429e0a57301",
+      "sha256": "0d3c8718d52c40faa9ce14050a8db07325c2ccf3f1ed897da224e4a4bb0ab410",
       "description": "Read-only installed Bob skill: Coordinate academic calendars."
     },
     "skills/coordinate-everyday-plans/SKILL.md": {
@@ -102,5 +102,5 @@
   "scenario": {
     "sha256": "57e4eea07338180021eb15d87ff77b18914d1cc5bd84fdb42834f14357dc6f8d"
   },
-  "hash": "623709af4bcbe55f6e5899c837eb954b6d4689b1b79b1abff90e7b98057d02f2"
+  "hash": "df687a33191a4f695c227c7f1d8a480fc2549ba6ab8a4a9ed70eaaff68f9c101"
 }

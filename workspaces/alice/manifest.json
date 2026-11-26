@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Alice",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "name": "Alice",
   "field": "知识图谱与语义技术",
   "description": "A researcher who connects semantic models, mappings and experimental evidence to research questions.",
@@ -26,7 +26,7 @@
       "description": "Trusted initializer rule templates; a new experience binds owner/project. No decisions, grants or uses are carried over."
     },
     "skills/agent-collaboration/SKILL.md": {
-      "sha256": "c4eeb21b0df5e7fe1d7730e5bf47664a03b08d278807a39f41e2033de5521d5b",
+      "sha256": "3e2bc0f0fd17212124eddd2dc8f88a2129b2aa953a876bf1024a8a2f6a5b83ec",
       "description": "Reviewed workspace seed file."
     },
     "skills/authorization-memory/SKILL.md": {
@@ -46,7 +46,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/SKILL.md": {
-      "sha256": "eabe32a8634f4ea0f6bfb1bc5bf78042f3c08cdf249f48b20f49dff78db33ba5",
+      "sha256": "dcc028c5dc16aed5f803892fcb69e1f77f6ff580965766bcc7b0296df7939b8d",
       "description": "Read-only installed Alice skill: Coordinate academic calendars."
     },
     "skills/research-brief/SKILL.md": {
@@ -90,5 +90,5 @@
   "scenario": {
     "sha256": "1a3a0120d1219a0bdd2d771cbeaa4eddb24a49dbf3cf93886f891d5907055d7c"
   },
-  "hash": "f3c6cd158c0ab11333f2694b5e00d26407bb062556eef97705c37c37db8ad783"
+  "hash": "7f7ccafe0327a8b29e6b2a7264a482a53728359180aeb52515eae1d7c128241a"
 }

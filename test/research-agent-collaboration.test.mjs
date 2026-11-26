@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { verify } from 'node:crypto';
 import test from 'node:test';
 import { ResearchEngine } from '../src/research-engine.mjs';
-import { normalizeResearchTimeWindow } from '../src/research-schedule.mjs';
+import { normalizeResearchTimeWindow, resolveChatScheduleWindow } from '../src/research-schedule.mjs';
 import { canonical, hashPayload } from '../src/runtime-helpers.mjs';
 
 async function fixture(t, options = {}) {
@@ -32,6 +32,37 @@ test('owner-relative weeks use Shanghai dates, and invalid or unbounded input is
     { startDate: '2026-02-30', endDate: '2026-03-02' }, { startDate: '2026-11-29', endDate: '2026-11-23' },
     { startDate: '2026-11-01', endDate: '2026-12-02' }
   ]) assert.throws(() => normalizeResearchTimeWindow(value, { now }), { code: 'RESEARCH_TIME_WINDOW' });
+});
+
+test('an undated chat request uses the rolling Shanghai window even if the agent proposes this week', () => {
+  const now = new Date('2026-11-25T16:01:00Z');
+  const ownerText = 'Find a 30-minute slot that works for both of us and arrange a research discussion with Bob.';
+  const expected = { startDate: '2026-11-26', endDate: '2026-12-09', timeZone: 'Asia/Shanghai' };
+  assert.deepEqual(resolveChatScheduleWindow(ownerText, { relativeWeek: 'this_week' }, { now }), expected);
+  assert.deepEqual(resolveChatScheduleWindow(ownerText, { startDate: '2026-11-23', endDate: '2026-11-29' }, { now }), expected);
+  assert.deepEqual(resolveChatScheduleWindow(ownerText, undefined, { now }), expected);
+});
+
+test('chat schedules retain the calendar dates actually specified by the owner', () => {
+  const now = new Date('2026-11-26T13:44:00Z');
+  const window = (startDate, endDate) => ({ startDate, endDate, timeZone: 'Asia/Shanghai' });
+  const cases = [
+    ['请和 Bob 在本周找一个 30 分钟的空档。', { relativeWeek: 'next_week' }, window('2026-11-23', '2026-11-29')],
+    ['Find 30 minutes with Bob this week.', undefined, window('2026-11-23', '2026-11-29')],
+    ['Not this week. Schedule for next week.', { relativeWeek: 'this_week' }, window('2026-11-30', '2026-12-06')],
+    ['不要本周，下周找一个空档。', { relativeWeek: 'this_week' }, window('2026-11-30', '2026-12-06')],
+    ['Find time this week or next week.', undefined, window('2026-11-23', '2026-12-06')],
+    ['安排在2026-12-03。', { relativeWeek: 'this_week' }, window('2026-12-03', '2026-12-03')],
+    ['Find time between 2026-12-02 and 2026-12-04.', undefined, window('2026-12-02', '2026-12-04')],
+    ['Find a slot next Thursday.', { startDate: '2026-12-03', endDate: '2026-12-03' }, window('2026-12-03', '2026-12-03')],
+  ];
+  for (const [ownerText, proposal, expected] of cases) {
+    assert.deepEqual(resolveChatScheduleWindow(ownerText, proposal, { now }), expected, ownerText);
+  }
+  for (const ownerText of ['Try next Thursday.', 'Find time within three days.', '这周末找个空档。']) {
+    assert.throws(() => resolveChatScheduleWindow(ownerText, { relativeWeek: 'this_week' }, { now }),
+      { code: 'RESEARCH_TIME_WINDOW' }, ownerText);
+  }
 });
 
 test('scope applies to authenticated availability sent to the peer as well as the hour-long result', async t => {
@@ -163,8 +194,8 @@ test('capability inquiry sends one bounded request, publishes only configured de
   assert.equal(opening.id, task.initialRequestId);
   assert.equal(engine.assignments.has('Alice'), false);
   const scoped = await engine.tool(workspaceId, task.id, 'Bob', 'task_status');
-  assert.deepEqual(Object.keys(scoped), ['task', 'requests', 'pending', 'sourceResources']);
-  assert.deepEqual(scoped.requests, [opening.payload]);
+  assert.deepEqual(Object.keys(scoped), ['task', 'requests', 'participants', 'pending', 'sourceResources']);
+  assert.deepEqual(scoped.requests, [{ ...opening.payload, direction: 'incoming' }]);
   assert(!JSON.stringify(scoped).includes('OWNER-ONLY'));
   assert.equal(engine.ledger(workspace, 'Alice').pendingRequests().length, 0);
   for (const [role, action, args] of [
