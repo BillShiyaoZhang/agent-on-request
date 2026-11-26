@@ -60,6 +60,7 @@ const currentTask = state => arr(state?.tasks).findLast(task => ['running', 'nee
 const modelLocked = state => ui.busy || ui.chat?.status === 'running'
   || arr(state?.tasks).some(task => ['running', 'needs_owner', 'waiting_peer'].includes(task.status));
 const storageKey = () => role === 'Bob' ? bobKey(ui.id) : aliceKey;
+const lostIdentity = error => error.status === 401 || ['RESEARCH_NOT_FOUND', 'RESEARCH_ENDED'].includes(error.code);
 let destroyGraphs = () => {};
 let poll;
 let player;
@@ -112,7 +113,7 @@ function navigation(i18n) {
   const { t } = i18n;
   return view === 'intro' ? `<a class="masthead-link current" href="/" aria-current="page">${t('演示说明', 'About the demo')}</a>`
     : view === 'bob' ? `<a class="masthead-link" href="${esc(url('/demo', ui.id, ui.eventId))}">← ${t('返回演示', 'Back to demo')}</a>`
-    : `${ui.id && !ui.replayMode ? `<a class="masthead-link bob-entry" href="${esc(url('/demo/bob', ui.id, ui.eventId))}"><span aria-hidden="true">B</span>${t('Bob 主人视角', 'Bob’s owner view')}</a>` : ''}
+    : `${ui.id && ui.live && !ui.replayMode ? `<a class="masthead-link bob-entry" href="${esc(url('/demo/bob', ui.id, ui.eventId))}"><span aria-hidden="true">B</span>${t('Bob 主人视角', 'Bob’s owner view')}</a>` : ''}
     <button type="button" class="masthead-link leave" data-action="end" ${ui.busy ? 'disabled' : ''}>${t('结束演示', 'End the demo')}</button>`;
 }
 
@@ -270,6 +271,7 @@ function render() {
 function localError(error, { t }) {
   if (error.code === 'PIN_INVALID') return t('主持人 PIN 不正确。', 'The operator PIN is incorrect.');
   if (error.code === 'RESEARCH_BUSY') return t('这个场景正在处理任务。请先完成主人决定，或在自由对话中继续。', 'This scenario is still working. Complete the owner decision or continue in free chat.');
+  if (view === 'demo' && !ui.token && lostIdentity(error)) return 'This demo session is no longer available. Try again to open a new session.';
   if (error.status === 401 || error.status === 403) return t('需要当前场次或主持人的有效凭证。', 'A valid credential for this experience or operator is needed.');
   if (error.name === 'TimeoutError' || error instanceof TypeError) return t('连接暂时不可用，请再试一次。', 'The connection is temporarily unavailable. Please try again.');
   return error.message || t('操作未完成，请再试一次。', 'The action could not finish. Please try again.');
@@ -296,6 +298,7 @@ async function refresh(force = false) {
     if (force || digest !== pollDigest) {
       const firstApproval = arr(state.ownerState?.authorizations?.requests).find(item => item.status === 'pending');
       const previousApproval = pendingRequests()[0];
+      if (!ui.live) ui.error = null;
       ui.live = state;
       ui.chat = chat;
       pollDigest = digest;
@@ -306,11 +309,12 @@ async function refresh(force = false) {
     }
   } catch (error) {
     if (current !== revision) return;
-    if (error.status === 401 || error.status === 404 || error.code === 'RESEARCH_ENDED') {
+    if (lostIdentity(error)) {
       unset(sessionStorage, storageKey());
       ui.token = null;
       ui.live = null;
-      if (role === 'Bob') { ui.error = error; render(); return; }
+      ui.chat = null;
+      if (!force || role === 'Bob') { ui.error = error; render(); return; }
     }
     if (force) throw error;
   } finally {
@@ -368,6 +372,21 @@ async function enterReplay() {
   if (ui.replay) return;
   ui.replays = arr(await api('/api/research/replays', undefined, null));
   if (ui.replays.length) await loadReplay(ui.replays[0].id);
+}
+
+async function openExperience() {
+  ui.catalog = await api('/api/research/catalog', undefined, null);
+  restoreContext();
+  if (ui.replayMode) return enterReplay();
+  if (!ui.token) {
+    if (view === 'demo') await enterLive();
+    return;
+  }
+  try { await refresh(true); }
+  catch (error) {
+    if (view !== 'demo' || ui.token || !lostIdentity(error)) throw error;
+    await enterLive();
+  }
 }
 
 function focusComposer() {
@@ -475,8 +494,8 @@ async function action(button) {
     render(); return;
   }
   await run(async () => {
-    if (name === 'open' || name === 'retry' || name === 'live' || name === 'try-recording') {
-      if (ui.replayMode && name === 'retry') { await enterReplay(); return; }
+    if (name === 'retry') { await openExperience(); return; }
+    if (name === 'open' || name === 'live' || name === 'try-recording') {
       const scenario = name === 'try-recording' ? ui.replay?.taskType : null;
       await enterLive();
       if (scenario) setScenario(scenario);
@@ -613,17 +632,9 @@ window.addEventListener('pageshow', event => {
 async function boot() {
   render();
   if (view === 'intro') return;
-  try {
-    ui.catalog = await api('/api/research/catalog', undefined, null);
-    restoreContext();
-    if (ui.replayMode) await enterReplay();
-    else if (ui.token) await refresh(true);
-    else if (view === 'demo') await enterLive();
-  } catch (error) {
-    if (view === 'demo' && !ui.token && !ui.replayMode && ui.id && [401, 404].includes(error.status)) {
-      try { await enterLive(); } catch (retryError) { ui.error = retryError; }
-    } else ui.error = error;
-  } finally {
+  try { await openExperience(); }
+  catch (error) { ui.error = error; }
+  finally {
     ui.ready = true;
     render();
     poll = setInterval(() => void refresh(), 1400);

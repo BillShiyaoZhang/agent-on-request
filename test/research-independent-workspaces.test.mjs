@@ -103,6 +103,33 @@ test('each new audience initializes native KG from reviewed own seeds instead of
   assert.equal(second.reservations.length, 0);
 });
 
+test('the audience opens while both native graphs are being initialized from the reviewed seeds', { timeout: 3000 }, async t => {
+  const seedGate = Promise.withResolvers();
+  const submitted = new Map();
+  const engine = await new ResearchEngine({ persist: false, knowledge: {
+    async createWorkspace(role, { workspaceId, profile }) {
+      submitted.set(role, clone(profile));
+      await seedGate.promise;
+      return { ...profile, nativeWorkspace: { workspaceId, namespace: `urn:test:${role}:${workspaceId}`, seedHash: hashPayload(profile) } };
+    },
+    async project() {},
+  } }).init();
+  t.after(async () => { seedGate.resolve(); await engine.close(); });
+
+  const { workspaceId, state, token } = await engine.create({ audienceExperience: true });
+  const w = engine.get(workspaceId);
+  assert.equal(state.workspace.nativeNamespace, null);
+  assert.equal(engine.authorize(workspaceId, token).role, 'Alice');
+  for (const role of roles) {
+    assert.deepEqual(submitted.get(role), researchProfile(role));
+    assert.equal(engine.view(w, role).workspace.nativeNamespace, null);
+  }
+
+  seedGate.resolve();
+  await engine.projectionRuns.get(workspaceId);
+  for (const role of roles) assert.equal(engine.view(w, role).workspace.nativeNamespace, `urn:test:${role}:${workspaceId}`);
+});
+
 test('before actual exchange neither agent can inspect peer ontology, skills, annotations or prepared mappings', async t => {
   const { engine, w } = await fixture(t);
   for (const role of roles) {

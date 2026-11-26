@@ -1,12 +1,16 @@
 """Pure adapter checks against the real adjacent KG schema, without a database."""
+import asyncio
 import json
 from dataclasses import replace
 from datetime import datetime, timezone
+import os
 from pathlib import Path
 import subprocess
 import sys
+from threading import Event, get_ident
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -261,6 +265,79 @@ class ResearchAdapterTests(unittest.TestCase):
         for kind in ["schema", "profile", "projection", "memory"]:
             self.assertEqual(len({adapter.operation_id(kind, "identical-logical-input") for adapter in adapters}), 4)
             self.assertEqual(adapters[0].operation_id(kind, "identical-logical-input"), adapters[0].operation_id(kind, "identical-logical-input"))
+
+
+class ResearchHTTPTests(unittest.IsolatedAsyncioTestCase):
+    async def test_seed_dispatch_preserves_responsiveness_and_skips_disconnected_waiters(self):
+        from fastapi import FastAPI, HTTPException
+        import server
+
+        loop = asyncio.get_running_loop()
+        event_loop_thread = get_ident()
+        seed_started, queued_body_read = asyncio.Event(), asyncio.Event()
+        release_seed = Event()
+        seeded = []
+
+        class Knowledge:
+            def workspace(self, workspace_id):
+                return self
+
+            def seed(self, profile, *, seed_only):
+                seeded.append(profile)
+                loop.call_soon_threadsafe(seed_started.set)
+                if not release_seed.wait(5):
+                    raise RuntimeError("The seed blocked the HTTP event loop")
+                return {"profile": profile, "seed_only": seed_only, "worker": get_ident()}
+
+            def project(self, event):
+                return {"event": event, "worker": get_ident()}
+
+        class Request:
+            disconnected = False
+
+            def __init__(self, payload, body_read=None):
+                self.payload, self.body_read = payload, body_read
+
+            async def body(self):
+                if self.body_read:
+                    self.body_read.set()
+                return json.dumps(self.payload).encode()
+
+            async def is_disconnected(self):
+                return self.disconnected
+
+        with TemporaryDirectory() as root:
+            home = Path(root)
+            (home / "kg-console.token").write_text("demo-console-fixture")
+            (home / "kg-service.token").write_text("demo-service-fixture")
+            with patch.dict(os.environ, {"DEMO_KG_ROLE": "Bob"}, clear=True), \
+                 patch.object(server, "load_config", return_value=SimpleNamespace(home=home)), \
+                 patch.object(server, "DemoMemoryService", return_value=SimpleNamespace(store=object())), \
+                 patch.object(server, "DemoKnowledge"), patch.object(server, "ResearchKnowledge", return_value=Knowledge()), \
+                 patch.object(server, "create_app", return_value=FastAPI()):
+                app = server.create_service()
+
+        routes = {(route.path, method): route.endpoint for route in app.routes for method in route.methods}
+        seed = routes[("/api/research/workspaces/{workspace_id}/profile", "PUT")]
+        project = routes[("/api/research/workspaces/{workspace_id}/projections", "POST")]
+        first = asyncio.create_task(seed("first", Request({"profile": "first"})))
+        waiting = Request({"profile": "abandoned"}, queued_body_read)
+        second = asyncio.create_task(seed("second", waiting))
+        try:
+            await asyncio.wait_for(seed_started.wait(), 2)
+            await asyncio.wait_for(queued_body_read.wait(), 2)
+            self.assertEqual(seeded, ["first"])
+            projection = await asyncio.wait_for(project("existing", Request({"event": "existing"})), 2)
+            self.assertNotEqual(projection["worker"], event_loop_thread)
+            self.assertEqual(projection["event"], "existing")
+            waiting.disconnected = True
+        finally:
+            release_seed.set()
+        self.assertNotEqual((await first)["worker"], event_loop_thread)
+        with self.assertRaises(HTTPException) as disconnected:
+            await second
+        self.assertEqual(disconnected.exception.status_code, 499)
+        self.assertEqual(seeded, ["first"])
 
 
 if __name__ == "__main__":

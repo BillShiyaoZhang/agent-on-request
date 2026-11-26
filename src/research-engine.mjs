@@ -292,6 +292,9 @@ export class ResearchEngine {
     const key = `${w.id}:${role}`;
     if (!this.nativeWorkspaceRuns.has(key)) {
       const run = this.knowledge.createWorkspace(role, { workspaceId: w.id, profile: clone(w.profiles[role]) }).then(profile => {
+        const peerNamespace = w.profiles[other(role)].nativeWorkspace?.namespace;
+        requireThat(!peerNamespace || profile.nativeWorkspace?.namespace !== peerNamespace,
+          'RESEARCH_KG_ISOLATION', 'Each role requires its own experience namespace.', 503);
         w.profiles[role].nativeWorkspace = profile.nativeWorkspace;
       }).finally(() => this.nativeWorkspaceRuns.delete(key));
       this.nativeWorkspaceRuns.set(key, run);
@@ -351,7 +354,13 @@ export class ResearchEngine {
     const run = Promise.allSettled(ROLE_NAMES.map(async role => {
       const ledger = this.ledger(w, role);
       for (const item of ledger.pendingOutbox()) {
-        try { await this.ensureNativeWorkspace(w, role); await this.knowledge.project(role, { workspaceId: w.id, ...item }); ledger.acknowledgeOutbox(item.id); }
+        try {
+          const pendingSeed = !w.profiles[role].nativeWorkspace;
+          await this.ensureNativeWorkspace(w, role);
+          if (pendingSeed && w.profiles[role].nativeWorkspace) await this.lock(w, () => this.save(w));
+          await this.knowledge.project(role, { workspaceId: w.id, ...item });
+          ledger.acknowledgeOutbox(item.id);
+        }
         catch { break; } // Never delay authorization/execution on an unavailable KG projection.
       }
     }));
@@ -361,9 +370,12 @@ export class ResearchEngine {
   async create({ audienceExperience = false } = {}) {
     const id = randomUUID(); const tokens = Object.fromEntries(ROLE_NAMES.map(role => [role, randomBytes(32).toString('base64url')]));
     const seeds = ROLE_NAMES.map(role => [role, researchProfile(role)]);
-    const profiles = Object.fromEntries(await Promise.all(seeds.map(async ([role, profile]) => [role,
-      this.knowledge?.createWorkspace ? await this.knowledge.createWorkspace(role, { workspaceId: id, profile }) : profile
-    ])));
+    // The audience opens from the reviewed seeds. Its authorization outbox
+    // provisions the same role-scoped native workspaces in the background.
+    const profiles = this.knowledge?.createWorkspace && !audienceExperience
+      ? Object.fromEntries(await Promise.all(seeds.map(async ([role, profile]) =>
+        [role, await this.knowledge.createWorkspace(role, { workspaceId: id, profile })])))
+      : Object.fromEntries(seeds);
     if (profiles.Alice.nativeWorkspace && profiles.Bob.nativeWorkspace) requireThat(profiles.Alice.nativeWorkspace.namespace !== profiles.Bob.nativeWorkspace.namespace,
       'RESEARCH_KG_ISOLATION', 'Each role requires its own experience namespace.', 503);
     const keys = Object.fromEntries(ROLE_NAMES.map(role => {

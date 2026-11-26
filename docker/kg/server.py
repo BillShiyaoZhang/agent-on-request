@@ -1,6 +1,7 @@
 """Demo adapter over the native KG workbench and its authoritative KGStore."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -13,6 +14,8 @@ import uvicorn
 import yaml
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 from starlette.routing import Mount
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -477,6 +480,7 @@ def create_service():
     app.state.demo = knowledge
     research_knowledge = ResearchKnowledge(config, memory.store, role)
     app.state.research = research_knowledge
+    research_seed_lock = asyncio.Lock()
 
     @app.middleware("http")
     async def controller_boundary(request: Request, call_next):
@@ -519,6 +523,20 @@ def create_service():
             raise HTTPException(422, "Provide a JSON object")
         return value
 
+    async def research_payload(request):
+        try:
+            return await payload(request)
+        except ClientDisconnect as error:
+            raise HTTPException(499, "The research client disconnected") from error
+
+    async def run_research_seed(request, operation, *args, **kwargs):
+        # A waiting or active seed must leave the event loop free for health
+        # checks, disconnects, and requests for existing workspaces.
+        async with research_seed_lock:
+            if await request.is_disconnected():
+                raise HTTPException(499, "The research client disconnected")
+            return await run_in_threadpool(operation, *args, **kwargs)
+
     def identity(session, epoch):
         if not IDENTIFIER.fullmatch(session) or epoch < 1:
             raise HTTPException(422, "Invalid session identity")
@@ -529,17 +547,18 @@ def create_service():
 
     @app.put("/api/research/profile")
     async def seed_research_profile(request: Request):
-        value = await payload(request)
-        return research_knowledge.seed(value.get("profile"), seed_only=value.get("seedOnly", True), expected_revision=value.get("expectedRevision"))
+        value = await research_payload(request)
+        return await run_research_seed(request, research_knowledge.seed, value.get("profile"),
+            seed_only=value.get("seedOnly", True), expected_revision=value.get("expectedRevision"))
 
     @app.post("/api/research/projections")
     async def research_projection(request: Request):
-        return research_knowledge.project((await payload(request)).get("event"))
+        return await run_in_threadpool(research_knowledge.project, (await research_payload(request)).get("event"))
 
     @app.post("/api/research/knowledge")
     async def record_research_knowledge(request: Request):
-        value = await payload(request)
-        return research_knowledge.record(value.get("workspaceId"), value.get("nodes"), value.get("edges"))
+        value = await research_payload(request)
+        return await run_in_threadpool(research_knowledge.record, value.get("workspaceId"), value.get("nodes"), value.get("edges"))
 
     @app.get("/api/research/workspaces/{workspace_id}/profile")
     def research_workspace_profile(workspace_id: str):
@@ -547,19 +566,22 @@ def create_service():
 
     @app.put("/api/research/workspaces/{workspace_id}/profile")
     async def seed_research_workspace(workspace_id: str, request: Request):
-        value = await payload(request)
+        value = await research_payload(request)
         # Audience creation always clones the supplied immutable seed. Existing
         # workspaces may resume that exact seed, but cannot silently be reset.
-        return research_knowledge.workspace(workspace_id).seed(value.get("profile"), seed_only=True)
+        return await run_research_seed(request,
+            lambda: research_knowledge.workspace(workspace_id).seed(value.get("profile"), seed_only=True))
 
     @app.post("/api/research/workspaces/{workspace_id}/knowledge")
     async def record_workspace_research(workspace_id: str, request: Request):
-        value = await payload(request)
-        return research_knowledge.workspace(workspace_id).record(value.get("workspaceId"), value.get("nodes"), value.get("edges"))
+        value = await research_payload(request)
+        return await run_in_threadpool(lambda: research_knowledge.workspace(workspace_id).record(
+            value.get("workspaceId"), value.get("nodes"), value.get("edges")))
 
     @app.post("/api/research/workspaces/{workspace_id}/projections")
     async def research_workspace_projection(workspace_id: str, request: Request):
-        return research_knowledge.workspace(workspace_id).project((await payload(request)).get("event"))
+        event = (await research_payload(request)).get("event")
+        return await run_in_threadpool(lambda: research_knowledge.workspace(workspace_id).project(event))
 
     @app.get("/api/demo/health")
     def health():
