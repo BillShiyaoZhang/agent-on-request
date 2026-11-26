@@ -1,6 +1,6 @@
 # MiniMax 中国 Token Plan 与本地 Agent 运行时
 
-项目默认模型配置是中国区 Token Plan、`https://api.minimax.cn/v1` 和 `MiniMax-M3`。Alice、Bob 共用服务商和服务端密钥，各自拥有模型参数。模型生成行动提案，实际分享仍由本轮权限和控制器检查决定。
+项目默认模型配置是中国区 Token Plan、`https://api.minimax.cn/v1` 和 `MiniMax-M3.1-Flash`。Alice、Bob 共用服务商和服务端密钥，各自拥有模型参数。模型生成行动提案，实际分享仍由本轮权限和控制器检查决定。
 
 ## 配置和验证
 
@@ -19,14 +19,14 @@ npm run demo
 
 | 参数 | Alice、Bob 默认值 | 项目允许范围 |
 |---|---|---|
-| Model identifier | `MiniMax-M3` | 非空、无控制字符、最多 128 字符 |
+| Model identifier | `MiniMax-M3.1-Flash` | 非空、无控制字符、最多 128 字符 |
 | Temperature | `1` | `0`–`2` |
 | Maximum output tokens | `4096` | 整数 `128`–`32768` |
 | Timeout | `45` 秒 | `1`–`300` 秒 |
-| Retry limit | `0` | 整数 `0`–`3` |
-| Thinking | `disabled` | `disabled` / `adaptive` |
+| Retry limit | `1` | 整数 `0`–`3` |
+| Thinking | `adaptive` | `disabled` / `adaptive`，M3.1 Flash 始终使用 `adaptive` |
 
-这些输出预算、超时和重试上限是展览项目的设置，不是 MiniMax 平台额度。官方 M3 支持关闭 thinking；温度范围为 `0`–`2`，非流式请求受支持。项目向 M3 发送 `max_completion_tokens`、`thinking` 和 `reasoning_split: true`，不会把独立的 `reasoning_content` 当作参与者消息。[官方 Chat Completions 参数](https://platform.minimax.cn/docs/api-reference/text-chat-openai)
+项目配置控制输出预算、超时和重试上限。M3.1 Flash 的温度固定为 `1`，并且要求启用 thinking。项目使用非流式请求，发送 `max_completion_tokens`、`thinking` 和 `reasoning_split: true`，独立返回的 `reasoning_content` 不进入参与者消息。[官方 Chat Completions 参数](https://platform.minimax.cn/docs/api-reference/text-openai-api)
 
 密钥输入框始终为空白读出：留空表示保留已保存密钥，填写新值并保存表示替换，勾选清除并应用才会删除。切换服务商或地址时，单独保存密钥按钮暂不可用；应明确提供新密钥或清除旧密钥，验证后用 **Save for new rounds** 一起保存连接配置，以免把旧凭据发往新地址。密钥不属于配置 JSON、差异预览、Bob 配置历史或研究事件；不会写入浏览器存储，也不会从管理 API 返回。
 
@@ -47,7 +47,7 @@ flowchart LR
   C --> B[Bob 独立进程]
   A -->|授权后的规划上下文| P[父进程模型 broker]
   B -->|自身资料与实际已收快照| P
-  P -->|HTTPS / 本轮固定配置| M[MiniMax 中国区 M3]
+  P -->|HTTPS / 本轮固定配置| M[MiniMax 中国区 M3.1 Flash]
   M -->|submit_proposal 提案| P
   P --> A
   P --> B
@@ -58,7 +58,7 @@ flowchart LR
   G -->|需要审批或不合法| W[等待决定 / 显式失败]
 ```
 
-MiniMax 官方接口支持 function tools。本项目不依赖 M3 的 `response_format` JSON mode：当前官方 Chat Completions 参数表没有声明该参数，适配器使用函数提案并在本地严格解析。返回普通文本时，只接受可解析的最终 JSON；截断、业务错误、错误工具或不合法提案均成为显式失败，不猜测授权或生成成功收据。[官方工具参数](https://platform.minimax.cn/docs/api-reference/text-chat-openai)
+MiniMax 官方接口支持 function tools。适配器使用函数提案并在本地严格解析。返回普通文本时，只接受可解析的最终 JSON。截断、业务错误、错误工具或不合法提案均成为显式失败。[官方工具参数](https://platform.minimax.cn/docs/api-reference/text-openai-api)
 
 项目不是通用多轮工具执行循环，因此没有把一次工具结果追加到模型历史、再发起下一次生成的过程。需要通用多轮工具循环时，必须另行实现完整 assistant/tool 消息历史，不能直接复用当前单调用约定。[官方 OpenAI 兼容调用指南](https://platform.minimax.cn/docs/api-reference/text-openai-api)
 
@@ -72,6 +72,6 @@ Node 权限启动参数只允许读取注册的运行时代码，禁止 worker �
 
 ## 现场故障处理
 
-401/鉴权失败先核对中国区订阅密钥和对应地区；额度、速率、模型不可用、超时和截断都保留为显式失败。默认不自动重试；调高重试次数可能增加调用额度。不要把连接恢复视作已分享，也不要通过隐藏的按量回退或改成 Controlled 来把失败的 Live 轮次记作成功。结束或重置后，修改已保存设置并重新开始一个清楚标记的新轮次。
+401/鉴权失败先核对中国区订阅密钥和对应地区；额度、速率、模型不可用、超时和截断都保留为显式失败。默认重试预算为每个角色 1 次，调高重试次数可能增加调用额度。不要把连接恢复视作已分享，也不要通过隐藏的按量回退或改成 Controlled 来把失败的 Live 轮次记作成功。结束或重置后，修改已保存设置并重新开始一个清楚标记的新轮次。
 
 存储、解析与隔离测试使用虚构密钥或本地测试服务。测试通过不代表真实 Token Plan 密钥、套餐额度或 M3 账户访问已验证；真实连接状态以研究者在本机执行的连接测试为准。

@@ -28,8 +28,10 @@ test('model administration is authenticated, defaults to China M3, redacts secre
   const admin = (await call('/api/admin/login', null, { pin: 'synthetic-admin-pin' })).data.token;
   const before = (await call('/api/admin/models', admin)).data;
   assert.equal(before.config.baseUrl, 'https://api.minimax.cn/v1');
-  assert.equal(before.config.agents.Alice.model, 'MiniMax-M3');
-  assert.equal(before.config.agents.Bob.model, 'MiniMax-M3');
+  for (const role of ['Alice', 'Bob']) {
+    assert.equal(before.config.agents[role].model, 'MiniMax-M3.1-Flash');
+    assert.equal(before.config.agents[role].thinking, 'adaptive');
+  }
   assert.equal(before.keyConfigured, false);
   assert.equal((await call('/api/admin/models/test', admin, { role: 'Alice' })).data.error.code, 'MODEL_UNAVAILABLE');
   const round = (await call('/api/sessions', null, { mode: 'controlled' })).data;

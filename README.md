@@ -173,11 +173,11 @@ flowchart LR
 
 **Controlled / Guided** 使用规则规划，真实本体对话、进程通信、签名、映射转换和授权检查正常执行，适合稳定现场体验。后端模式 ID 保持 `controlled`。
 
-**Live** 默认使用 **MiniMax 中国版 Token Plan / MiniMax-M3**。管理员登录后打开 **Model configuration**，在专用密码框输入 `sk-cp` 开头的订阅 Key，点击旁边的 **Save API key**（或按 Enter），再分别点击 Alice、Bob 的连接测试。单独保存 Key 无需先验证其他参数；参数修改仍需验证并审阅后保存。服务地址预设为 `https://api.minimax.cn/v1`。没有 Key 时 Live 不可用。也可选兼容服务用于本地测试；HTTP 仅允许回环地址，其余地址必须 HTTPS。项目不会自动换到其他计费 Key 或模型。
+**Live** 默认使用 **MiniMax 中国版 Token Plan / MiniMax-M3.1-Flash**。管理员登录后打开 **Model configuration**，在专用密码框输入 `sk-cp` 开头的订阅 Key，点击旁边的 **Save API key**（或按 Enter），再分别点击 Alice、Bob 的连接测试。单独保存 Key 无需先验证其他参数；参数修改仍需验证并审阅后保存。服务地址预设为 `https://api.minimax.cn/v1`。没有 Key 时 Live 不可用。也可选兼容服务用于本地测试；HTTP 仅允许回环地址，其余地址必须 HTTPS。项目不会自动换到其他计费 Key 或模型。
 
 所有 Agent 的 model、temperature、输出上限、超时、规划重试次数及 M3 thinking 可分别编辑。新配置和 Key 从下一轮生效；当前轮使用创建时的固定快照。Key 不回传浏览器，不放研究记录或 profile；仅保存当前 `.data/models.json`（POSIX 文件 0600、目录 0700，Windows 沿用父目录 ACL），没有凭据历史。换服务地址时须明确更换或清除原 Key。
 
-MiniMax 请求通过 `submit_proposal` function 接收 JSON，兼容解析最终 JSON 文本；不依赖 M3 未确认支持的 `response_format`。返回的推理内容不展示、不保存。Live 会把 Alice 的虚构日程发给 Alice 的模型服务；Bob 模型只获得 Bob 自己的合成信息和 Alice 已送达的投影。界面按本轮模型版本披露服务地址。模型只能提案，不能扩展授权。提案的格式或内容未通过校验时，可在该角色的重试预算内重新生成；预算耗尽后显示失败步骤与安全原因，并暂停等待处理。接入细节与官方来源见 [MiniMax 配置](docs/minimax.md)。
+MiniMax 请求通过 `submit_proposal` function 接收 JSON，也能解析最终 JSON 文本。M3.1 Flash 的思考内容由接口单独返回，应用不展示或保存这些内容。Live 会把 Alice 的虚构日程发给 Alice 的模型服务；Bob 模型只获得 Bob 自己的合成信息和 Alice 已送达的投影。界面按本轮模型版本披露服务地址。模型只能提案，不能扩展授权。提案的格式或内容未通过校验时，可在该角色的重试预算内重新生成；预算耗尽后显示失败步骤与安全原因，并暂停等待处理。接入细节与官方来源见 [MiniMax 配置](docs/minimax.md)。
 
 界面启动 Live 后会先进入对齐审阅：Alice 从有定义和转换约束的候选映射选择或拒绝，Bob 独立审阅并作出决定；模型不能提供任意转换代码。输出受任务范围、候选 ID 和状态校验约束。仅兼容 API 调用省略 `alignmentReview` 时，无歧义启动可使用已知 Guided 映射，后续安排仍可使用 Live 模型。明确拒绝可以结束为有效研究结果；无效输出和技术错误不会被悄悄替换成规则规划成功。
 

@@ -115,7 +115,7 @@ test('nested round snapshots are captured once and model revision follows their 
   assert.equal(again, recorded.runId);
   assert.equal(research.list().runs[0].models.agents.Bob.maxTokens, 4096);
   recorded.models.agents.Bob.model = 'mutated-export';
-  assert.equal(research.list().runs[0].models.agents.Bob.model, 'MiniMax-M3');
+  assert.equal(research.list().runs[0].models.agents.Bob.model, 'MiniMax-M3.1-Flash');
 });
 
 test('load strictly filters model metadata and atomically scrubs closed records on disk', async t => {

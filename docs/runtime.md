@@ -23,7 +23,7 @@ flowchart TD
     C --> B[Bob isolated Worker]
     A -->|bound IPC planning request| M[Parent model broker]
     B -->|bound IPC planning request| M
-    M -->|server-only subscription Key| L[MiniMax China / M3]
+    M -->|server-only subscription Key| L[MiniMax China / M3.1 Flash]
     L -->|proposal JSON| M
     M --> A
     M --> B
@@ -52,7 +52,7 @@ The user-facing alignment card makes this concrete: agree how to interpret dates
 
 ## Model broker and fixed rounds
 
-The administrator configures both Agents from Model configuration. The default is China Token Plan with `MiniMax-M3`, using the subscription Key entered there. Only the parent service performs provider HTTP requests. Each round captures the current provider, model revision, per-role settings and Key in parent memory; Workers receive only sanitized availability, model name, timeout and role settings. Saving global models does not mutate existing rounds or cancel their planning. A new round captures the new revision.
+The administrator configures both Agents from Model configuration. The default is China Token Plan with `MiniMax-M3.1-Flash`, using the subscription Key entered there. Only the parent service performs provider HTTP requests. Each round captures the current provider, model revision, per-role settings and Key in parent memory; Workers receive only sanitized availability, model name, timeout and role settings. Saving global models does not mutate existing rounds or cancel their planning. A new round captures the new revision.
 
 The model broker makes exactly one attempt per request. A Worker owns the complete attempt budget: transport/timeouts, JSON/schema validation and semantic validation all share `1 + retryLimit` calls for that role and planning stage. New model configurations default to one retry; existing explicit zero remains one attempt. Validation runs inside the same loop, before any ontology proposal is signed or a data operation is prepared. There is no second independent schema-retry budget or broker retry loop.
 
@@ -60,7 +60,7 @@ Correction uses only a fixed instruction and safe error code with the original a
 
 Every attempt checks the current session, planning generation, configuration revision and applicable ontology round. Abort, clear, policy change and process shutdown cancel pending broker work and discard late responses. Policy changes invalidate Bob's in-flight planning while preserving his immutable previously received snapshots. Provider keys are sent only as authorization headers; redirects are rejected. Errors do not copy provider bodies or network exception text into the UI.
 
-MiniMax uses function proposals, `max_completion_tokens`, optional M3 `thinking`, and separated reasoning. The parser accepts a single registered function call or final JSON, rejects unparseable or invalid accepting outputs and drops reasoning. The conservative ontology-refusal rule above applies only to a complete recognized negative object. The advanced compatible-provider option retains JSON-object mode for test services. See [MiniMax integration](minimax.md) for the exact defaults and official sources.
+MiniMax uses function proposals, `max_completion_tokens`, and separated reasoning. M3.1 Flash requires adaptive thinking. The parser accepts a single registered function call or final JSON, rejects unparseable or invalid accepting outputs and drops reasoning. The conservative ontology-refusal rule above applies only to a complete recognized negative object. The advanced compatible-provider option retains JSON-object mode for test services. See [MiniMax integration](minimax.md) for the exact defaults and official sources.
 
 Initial/additional Bob planning cannot see his private brief body. Brief planning sees Bob's own configured brief; public Bob messages remain fixed safe summaries until actual fields are authorized. Meeting proposals must fit the registered task duration within both a mapped received Alice interval and Bob's own availability. The interface offers 30, 45 or 60 minutes; the API additionally supports 15 minutes. The default task is 30 minutes. Missing day/time/status does not imply availability. Invalid proposals never execute or silently become Controlled success.
 

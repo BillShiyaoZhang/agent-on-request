@@ -201,9 +201,10 @@ export async function callProvider({ connection, settings, system, context, sign
   const timer = setTimeout(() => { expired = true; abort.abort('timeout'); }, settings.timeoutSeconds * 1000);
   timer.unref();
   const miniMax = connection.provider === 'minimax_cn_token_plan';
+  const thinking = settings.model === 'MiniMax-M3.1-Flash' ? 'adaptive' : settings.thinking ?? 'disabled';
   const input = { model: settings.model, messages: [{ role: 'system', content: `${system}\n${stageContract(context)}` }, { role: 'user', content: JSON.stringify(context) }],
     stream: false, temperature: settings.temperature, tools: [proposalTool(context)],
-    ...(miniMax ? { max_completion_tokens: settings.maxTokens, thinking: { type: settings.thinking ?? 'disabled' }, reasoning_split: true, tool_choice: 'required' }
+    ...(miniMax ? { max_completion_tokens: settings.maxTokens, thinking: { type: thinking }, reasoning_split: true, tool_choice: 'required' }
       : { max_tokens: settings.maxTokens, response_format: { type: 'json_object' }, store: false }) };
   try {
     const response = await fetch(`${connection.baseUrl.replace(/\/+$/, '')}/chat/completions`, {

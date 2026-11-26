@@ -15,7 +15,9 @@ COPY --from=kg_source /skills/kg-memory /opt/demo-kg/skills/kg-memory
 COPY --from=kg_source /skills/kg-memory-sync /opt/demo-kg/skills/kg-memory-sync
 COPY docker/hermes/kg-proposal-policy.py /opt/demo-kg/plugins/kg/demo_policy.py
 COPY docker/hermes/kg-plugin-entrypoint.py /opt/demo-kg/plugins/kg/__init__.py
-RUN /opt/hermes/tools/uv-0.13.5-linux-x64/uv pip install \
+RUN uv_bin="$(python3 -c 'from pm import uv_launcher; print(uv_launcher("uv") or "")')" \
+    && test -x "$uv_bin" \
+    && "$uv_bin" pip install \
       --python /opt/hermes/.venv/bin/python --target /opt/demo-kg/plugins/kg/_vendor \
       --require-hashes -r /opt/demo-kg/plugins/kg/requirements.lock
 RUN mkdir -p /opt/hermes/demo-empty-bundled-plugins

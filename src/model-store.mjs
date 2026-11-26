@@ -10,8 +10,8 @@ export const DEFAULT_MODEL_CONFIG = {
   provider: 'minimax_cn_token_plan',
   baseUrl: 'https://api.minimax.cn/v1',
   agents: {
-    Alice: { model: 'MiniMax-M3', temperature: 1, maxTokens: 4096, timeoutSeconds: 45, retryLimit: 1, thinking: 'disabled' },
-    Bob: { model: 'MiniMax-M3', temperature: 1, maxTokens: 4096, timeoutSeconds: 45, retryLimit: 1, thinking: 'disabled' }
+    Alice: { model: 'MiniMax-M3.1-Flash', temperature: 1, maxTokens: 4096, timeoutSeconds: 45, retryLimit: 1, thinking: 'adaptive' },
+    Bob: { model: 'MiniMax-M3.1-Flash', temperature: 1, maxTokens: 4096, timeoutSeconds: 45, retryLimit: 1, thinking: 'adaptive' }
   }
 };
 

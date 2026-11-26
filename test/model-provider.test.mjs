@@ -8,7 +8,7 @@ const connection = { provider: 'minimax_cn_token_plan', baseUrl: 'https://api.mi
 const args = { connection, settings, system: 'Propose one action.', context: { synthetic: true } };
 const response = body => new Response(JSON.stringify(body), { status: 200 });
 
-test('MiniMax M3 uses the China endpoint, subscription key and proposal tool without unsupported JSON mode', async t => {
+test('MiniMax M3.1 Flash uses the China endpoint, adaptive thinking and proposal tool', async t => {
   let request;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     request = { url, options, body: JSON.parse(options.body) };
@@ -19,14 +19,20 @@ test('MiniMax M3 uses the China endpoint, subscription key and proposal tool wit
   assert.equal(request.url, 'https://api.minimax.cn/v1/chat/completions');
   assert.equal(request.options.headers.Authorization, `Bearer ${connection.apiKey}`);
   assert.equal(request.options.redirect, 'error');
-  assert.equal(request.body.model, 'MiniMax-M3');
+  assert.equal(request.body.model, 'MiniMax-M3.1-Flash');
   assert.equal(request.body.max_completion_tokens, 4096);
-  assert.deepEqual(request.body.thinking, { type: 'disabled' });
+  assert.deepEqual(request.body.thinking, { type: 'adaptive' });
   assert.equal(request.body.reasoning_split, true);
   assert.equal(request.body.response_format, undefined);
   assert.equal(request.body.tool_choice, 'required');
   assert.equal(request.body.tools[0].function.name, 'submit_proposal');
   assert.equal(JSON.stringify(request.body).includes(connection.apiKey), false);
+
+  await callProvider({ ...args, settings: { ...settings, thinking: 'disabled' } });
+  assert.deepEqual(request.body.thinking, { type: 'adaptive' });
+
+  await callProvider({ ...args, settings: { ...settings, model: 'MiniMax-M3', thinking: 'disabled' } });
+  assert.deepEqual(request.body.thinking, { type: 'disabled' });
 });
 
 test('final JSON fallback strips think blocks; probes never echo provider text or reasoning', async t => {

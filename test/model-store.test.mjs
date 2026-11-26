@@ -37,7 +37,7 @@ test('default MiniMax model settings are valid, redacted and do not create stora
   await assert.rejects(stat(directory), { code: 'ENOENT' });
   const view = store.view();
   view.config.agents.Alice.model = 'mutated-view';
-  assert.equal(store.view().config.agents.Alice.model, 'MiniMax-M3');
+  assert.equal(store.view().config.agents.Alice.model, 'MiniMax-M3.1-Flash');
   assert.equal(Object.hasOwn(view, 'apiKey'), false);
 });
 
@@ -160,7 +160,7 @@ test('validation and diffs include model settings but never a secret field or va
   await store.init();
   const draft = clone(DEFAULT_MODEL_CONFIG);
   draft.agents.Alice.model = 'another-fictional-model';
-  const expected = [{ path: 'agents.Alice.model', before: 'MiniMax-M3', after: 'another-fictional-model' }];
+  const expected = [{ path: 'agents.Alice.model', before: 'MiniMax-M3.1-Flash', after: 'another-fictional-model' }];
   assert.deepEqual(diffModelConfig(DEFAULT_MODEL_CONFIG, draft), expected);
   assert.deepEqual(store.validate(draft), { valid: true, errors: [], diff: expected });
   draft.apiKey = FIRST_KEY;
