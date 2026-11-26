@@ -1,8 +1,8 @@
 [
   {
     "id": "coordinate-calendar",
-    "label": "Coordinate academic calendars",
-    "description": "Find a mutually offered interval using only scoped availability and actual peer receipts.",
+    "label": "Calendar",
+    "description": "Look up calendar entries and find times that fit verified availability.",
     "modules": [
       "bob:time"
     ],

@@ -1,13 +1,13 @@
 ---
 name: coordinate-calendar
-description: Find a mutually offered interval using only scoped availability and actual peer receipts.
-version: 2.2.0
+description: Look up Bob's calendar and compare available times each party actually offered.
+version: 2.2.1
 metadata:
   hermes:
     category: research
 ---
 
-# Coordinate academic calendars
+# Calendar
 
 Read Bob's own weekly calendar with `read-calendar`. It returns recorded weekdays, times and their status. For a joint request, distinguish a missing entry from an interval actually offered to Alice. The `availability` projection in `task_status` limits the busy/free fields for `peer_send` to the current request and owner approval. Use `peer_request` if a needed offer is missing.
 

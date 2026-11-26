@@ -52,12 +52,13 @@ test('the skills tab counts each rendered skill once, and tool counts stay separ
 
 test('shared facilities list common skills, toolsets, and references once while retaining role details', () => {
   const profiles = {
-    Alice: { module: 'alice:time', toolsetDescription: 'Alice bridge', reference: 'alice.search' },
-    Bob: { module: 'bob:time', toolsetDescription: 'Bob bridge', reference: 'bob.search' },
+    Alice: { module: 'alice:time', calendarLabel: researchProfile('Alice').skills.find(skill => skill.id === 'coordinate-calendar').label,
+      toolsetDescription: 'Alice bridge', reference: 'alice.search' },
+    Bob: { module: 'bob:time', calendarLabel: 'Coordinate academic calendars', toolsetDescription: 'Bob bridge', reference: 'bob.search' },
   };
   const agents = Object.fromEntries(Object.entries(profiles).map(([role, definition]) => [role, {
     role,
-    skills: [{ id: 'coordinate-calendar', modules: [definition.module] }, { id: `${role}-only` },
+    skills: [{ id: 'coordinate-calendar', label: definition.calendarLabel, modules: [definition.module] }, { id: `${role}-only` },
       { id: 'optional', enabled: role === 'Alice' }],
     capabilities: ['peer.send', definition.reference],
     hermes: {
@@ -76,6 +77,8 @@ test('shared facilities list common skills, toolsets, and references once while 
     assert.deepEqual(shared.match(/data-details="skill:shared:[^"]+"/g), [
       'data-details="skill:shared:coordinate-calendar"', 'data-details="skill:shared:workspace-evidence"',
     ]);
+    assert.ok(shared.includes(`<summary><strong>${i18n.t('日历', 'Calendar')}</strong>`));
+    assert.doesNotMatch(shared, /协调学术日程|Coordinate academic calendars/);
     assert.match(shared, /<strong>Alice<\/strong>[\s\S]*alice:time[\s\S]*<strong>Bob<\/strong>[\s\S]*bob:time/);
     assert.match(shared, /Hermes (?:对话工具组|chat toolsets)<\/strong><span>1 (?:组|group)<\/span>/);
     assert.match(shared, /Alice bridge[\s\S]*Bob bridge/);

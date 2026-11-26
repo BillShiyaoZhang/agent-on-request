@@ -20,6 +20,7 @@ const labels = {
   ontology: ['本体', 'Ontology'],
   knowledge: ['知识图谱', 'Knowledge graph'],
   skills: ['技能', 'Skills'],
+  'coordinate-calendar': ['日历', 'Calendar'],
   'agent-collaboration': ['发起协作与联系对端', 'Agent collaboration'],
   'workspace-evidence': ['查阅工作区证据', 'Workspace evidence'],
   authorization: ['授权', 'Permissions'],
@@ -65,7 +66,8 @@ const prompts = {
 };
 
 const defaultChinese = {
-  'Coordinate academic calendars': '协调学术日程',
+  'Calendar': '日历',
+  'Coordinate academic calendars': '日历',
   'Plan conference attendance': '规划会议参与',
   'Prepare a research discussion': '筹备研究讨论',
   'Share selected research materials': '分享选定研究材料',
@@ -84,6 +86,7 @@ const defaultChinese = {
   'A researcher who connects semantic models, mappings and experimental evidence to research questions.': '将语义模型、映射和实验依据联系到研究问题。',
   'A researcher who links user needs, interaction designs, observations and findings to supported design decisions.': '将用户需求、交互设计、观察和研究发现联系到有依据的设计决定。',
   'Find a mutually offered interval using only scoped availability and actual peer receipts.': '依据限定范围内的空闲时间与实际回执，找出双方均可参加的时段。',
+  'Look up calendar entries and find times that fit verified availability.': '查阅日历记录，根据已核验的空闲信息寻找合适的时间。',
   'Use research questions, topic meanings and individually identified presentations to plan learning.': '依据研究问题、主题含义与具体报告，规划会议学习。',
   'Prepare a sourced discussion agenda from own knowledge and actual received material, then explicitly deliver approved drafts when peer review is needed.': '根据本方知识与实际收到的材料准备带来源的议程，并在需要对方审阅时交付获准草稿。',
   'Prepare an exact versioned projection, obtain current permission and send only approved fields.': '准备确切的版本化分享内容，获得当前许可，并发送批准的字段。',
@@ -109,7 +112,11 @@ const defaultChinese = {
   'Ontology artifact version': '本体工件版本',
   'receivedFrom': '接收自',
 };
-const roleFieldsEnglish = { '知识图谱与语义技术': 'Knowledge graphs and semantic technologies', '人机交互': 'Human-computer interaction' };
+const defaultEnglish = {
+  '知识图谱与语义技术': 'Knowledge graphs and semantic technologies',
+  '人机交互': 'Human-computer interaction',
+  'Coordinate academic calendars': 'Calendar',
+};
 
 const tabs = ['chat', 'ontology', 'knowledge', 'skills', 'authorization', 'history'];
 const suffix = value => typeof value === 'string' ? value.split(':').at(-1) : '';
@@ -126,7 +133,7 @@ export function strings(lang) {
   const content = value => {
     if (value && typeof value === 'object') return value[lang] ?? value.en ?? value.zh ?? compact(value);
     const original = compact(value);
-    const translated = (zh ? defaultChinese : roleFieldsEnglish)[original];
+    const translated = (zh ? defaultChinese : defaultEnglish)[original];
     return typeof translated === 'string' ? translated : translateText(original, lang);
   };
   const time = value => {

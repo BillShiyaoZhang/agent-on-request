@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Bob",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "name": "Bob",
   "field": "人机交互",
   "description": "A researcher who links user needs, interaction designs, observations and findings to supported design decisions.",
@@ -42,7 +42,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/SKILL.md": {
-      "sha256": "2c84c8c20be07c86b680b435981c3da5cd20d684bb8ee986e9b7f4530a20276d",
+      "sha256": "3f90eb1c6e34b028b85afcb600379194b349ca37c19a5387d9c0b429e0a57301",
       "description": "Read-only installed Bob skill: Coordinate academic calendars."
     },
     "skills/cross-domain-brief/SKILL.md": {
@@ -74,7 +74,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills.json": {
-      "sha256": "6be699f925d529a27e93516bf1233d03afd125ec8efffd939309b91559270689",
+      "sha256": "8ba505e1c17a9faf1575f598e19464bdd5495817ab4af4353e87ff0dc2559f8b",
       "description": "Own executable skill contracts and local document paths."
     }
   },
@@ -90,5 +90,5 @@
   "scenario": {
     "sha256": "57e4eea07338180021eb15d87ff77b18914d1cc5bd84fdb42834f14357dc6f8d"
   },
-  "hash": "c79187af17b09cf1e1d5ca41b7c047bda92a8f03516eee9eee21185cc5c42031"
+  "hash": "e1a8ee18012ae6387c0f1fd02e52c8d359423c3f8e41c0d25b50175ac342fc2d"
 }

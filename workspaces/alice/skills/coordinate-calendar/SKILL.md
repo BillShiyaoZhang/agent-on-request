@@ -1,13 +1,13 @@
 ---
 name: coordinate-calendar
-description: Find a mutually offered interval using only scoped availability and actual peer receipts.
-version: 2.2.0
+description: Read Alice's calendar and coordinate times from scoped, verified availability.
+version: 2.2.1
 metadata:
   hermes:
     category: research
 ---
 
-# Coordinate academic calendars
+# Calendar
 
 The `read-calendar` action reports Alice's own weekly workspace records as weekday, time and status. Treat an omitted entry as unknown. A shared interval must fit both verified offers, the requested duration, the date window and any preferences the owner gave.
 

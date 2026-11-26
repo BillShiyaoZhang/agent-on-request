@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "role": "Alice",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "name": "Alice",
   "field": "知识图谱与语义技术",
   "description": "A researcher who connects semantic models, mappings and experimental evidence to research questions.",
@@ -46,7 +46,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills/coordinate-calendar/SKILL.md": {
-      "sha256": "7317b2ca9543aba019407fba23011c407fe0c151c1ddfa99ade511a090a61d94",
+      "sha256": "eabe32a8634f4ea0f6bfb1bc5bf78042f3c08cdf249f48b20f49dff78db33ba5",
       "description": "Read-only installed Alice skill: Coordinate academic calendars."
     },
     "skills/research-brief/SKILL.md": {
@@ -74,7 +74,7 @@
       "description": "Reviewed workspace seed file."
     },
     "skills.json": {
-      "sha256": "beb70fa6d2beefc596042f5f8332071d2e1db1961a39612143177fdffe144fbc",
+      "sha256": "075cbad1eeae918c47469b6ea91d663226d85a4fcd0fa5f8a82ffcb857bcee5c",
       "description": "Own executable skill contracts and local document paths."
     }
   },
@@ -90,5 +90,5 @@
   "scenario": {
     "sha256": "1a3a0120d1219a0bdd2d771cbeaa4eddb24a49dbf3cf93886f891d5907055d7c"
   },
-  "hash": "206edd3539deae5a2114abef1b015aa1ce385114d767306f5305868e6759cc34"
+  "hash": "f3c6cd158c0ab11333f2694b5e00d26407bb062556eef97705c37c37db8ad783"
 }
