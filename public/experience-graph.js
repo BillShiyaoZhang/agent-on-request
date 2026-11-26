@@ -3,57 +3,6 @@ import cytoscape from './vendor/cytoscape.esm.min.js';
 const savedGraphs = new Map();
 let activeContext;
 
-function connectIntroGraphs(root) {
-  const observers = [];
-  for (const board of root.querySelectorAll('.intro-graph')) {
-    const canvas = board.querySelector('canvas');
-    const context = canvas.getContext('2d');
-    if (!context) continue;
-    const nodes = new Map([...board.querySelectorAll('[data-graph-node]')].map(node => [node.dataset.id, node]));
-    const edges = JSON.parse(board.dataset.edges);
-    const draw = () => {
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const width = board.clientWidth;
-      const height = board.clientHeight;
-      canvas.width = width * ratio;
-      canvas.height = height * ratio;
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      const rect = board.getBoundingClientRect();
-      const dot = el => {
-        const position = el.querySelector('.graph-dot').getBoundingClientRect();
-        return [position.left + position.width / 2 - rect.left, position.top + position.height / 2 - rect.top];
-      };
-      const color = getComputedStyle(board).getPropertyValue('--role-color').trim();
-      for (const [a, b] of edges) {
-        if (!nodes.has(a) || !nodes.has(b)) continue;
-        const [x1, y1] = dot(nodes.get(a));
-        const [x2, y2] = dot(nodes.get(b));
-        if (Math.hypot(x2 - x1, y2 - y1) < 1) continue;
-        const angle = Math.atan2(y2 - y1, x2 - x1);
-        const tipX = x2 - Math.cos(angle) * 9;
-        const tipY = y2 - Math.sin(angle) * 9;
-        context.strokeStyle = color;
-        context.globalAlpha = nodes.get(a).classList.contains('selected') || nodes.get(b).classList.contains('selected') ? 0.78 : 0.32;
-        context.lineWidth = 1.4;
-        context.beginPath();
-        context.moveTo(x1, y1);
-        context.lineTo(tipX, tipY);
-        context.moveTo(tipX - 5 * Math.cos(angle - 0.62), tipY - 5 * Math.sin(angle - 0.62));
-        context.lineTo(tipX, tipY);
-        context.lineTo(tipX - 5 * Math.cos(angle + 0.62), tipY - 5 * Math.sin(angle + 0.62));
-        context.stroke();
-      }
-    };
-    draw();
-    if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver(draw);
-      observer.observe(board);
-      observers.push(observer);
-    }
-  }
-  return () => observers.forEach(observer => observer.disconnect());
-}
-
 function graphStyle(viewer) {
   const styles = getComputedStyle(viewer);
   const color = styles.getPropertyValue('--role-color').trim() || '#3c6952';
@@ -218,6 +167,6 @@ export function connectGraphCanvases(root, onSelect, contextKey) {
     savedGraphs.clear();
     activeContext = contextKey;
   }
-  const disconnect = [connectIntroGraphs(root), ...Array.from(root.querySelectorAll('[data-graph-viewer]'), viewer => attachViewer(viewer, onSelect))];
+  const disconnect = Array.from(root.querySelectorAll('[data-graph-viewer]'), viewer => attachViewer(viewer, onSelect));
   return () => disconnect.forEach(cleanup => cleanup());
 }

@@ -53,16 +53,16 @@
 .research-step-result strong { margin-top:4px; }
 .research-step-result small { color:var(--muted); }
 .research-delivery-flow { display:grid; grid-template-columns:65px minmax(0,1fr) 65px; align-items:center; gap:12px; padding:13px 18px; border:1px solid var(--line); border-radius:12px; margin:12px 0; }
-.research-flow-agent { text-align:center; color:light-dark(#326ac3,#a0beff); }
-.research-flow-agent.bob { color:light-dark(#8854c8,#c9a5ff); }
-.research-flow-agent svg { display:block; width:31px; height:31px; margin:0 auto 4px; }
+.research-flow-agent { text-align:center; color:var(--blue); }
+.research-flow-agent.bob { color:var(--sage-dark); }
+.research-flow-agent [data-agent-icon] { display:block; width:31px; height:31px; margin:0 auto 4px; border-radius:8px; }
 .research-flow-counts { display:grid; gap:7px; text-align:center; }
 .research-flow-counts > span { display:flex; align-items:center; justify-content:center; gap:9px; border-radius:7px; padding:6px 10px; font-size:13px; }
-.research-flow-counts .alice-to-bob { color:light-dark(#326ac3,#a0beff); background:light-dark(#edf4ff,#26394f); }
-.research-flow-counts .bob-to-alice { color:light-dark(#8854c8,#c9a5ff); background:light-dark(#f5efff,#362847); }
+.research-flow-counts .alice-to-bob { color:var(--blue-dark); background:var(--blue-soft); }
+.research-flow-counts .bob-to-alice { color:var(--sage-dark); background:var(--sage-soft); }
 .research-change-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.research-change-card { border:1px solid var(--line); padding:13px; border-radius:11px; background:light-dark(#f5f8ff,#202b3e); }
-.research-change-card[data-research-agent="Bob"] { background:light-dark(#f8f4ff,#30263f); }
+.research-change-card { border:1px solid var(--line); padding:13px; border-radius:11px; background:var(--blue-soft); }
+.research-change-card[data-research-agent="Bob"] { background:var(--sage-soft); }
 .research-fact-delta { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:9px 0 12px; }
 .research-fact-delta > span { padding:4px 8px; border-radius:7px; font-weight:700; background:var(--surface); }
 .research-fact-delta .added { color:light-dark(#187c55,#8ed8b8); }
@@ -76,8 +76,8 @@
 .research-change-categories .changed[data-category="data"] { color:light-dark(#0d8976,#87d8c6); }
 .research-change-categories .changed[data-category="skills"] { color:light-dark(#b17b0f,#edcd86); }
 .research-change-categories .changed[data-category="authorization"] { color:light-dark(#8652be,#c9a5ff); }
-.research-agent-detail { border-left:4px solid light-dark(#5a88dc,#8baee9); }
-.research-agent-detail:has([data-research-state-holder="Bob"]) { border-left-color:light-dark(#a476d3,#bd99e1); }
+.research-agent-detail { border-left:4px solid var(--blue); }
+.research-agent-detail:has([data-research-state-holder="Bob"]) { border-left-color:var(--sage); }
 .research-agent-detail .agent-observatory { padding:0; border:0; background:transparent; box-shadow:none; }
 .research-agent-detail .agent-state-grid { grid-template-columns:minmax(0,1fr); }
 .research-record-evidence { display:grid; gap:0; }

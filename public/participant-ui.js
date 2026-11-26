@@ -1,5 +1,7 @@
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-const icon = role => '<span class="experience-avatar ' + role.toLowerCase() + '" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="10" width="18" height="16" rx="5"/><path d="M16 5v5m-5 7h1m8 0h1m-9 5h8"/></svg></span>';
+const icon = role => role === 'system'
+  ? '<span class="experience-avatar system" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="10" width="18" height="16" rx="5"/><path d="M16 5v5m-5 7h1m8 0h1m-9 5h8"/></svg></span>'
+  : '<span class="experience-avatar ' + role.toLowerCase() + '" data-agent-icon="' + role + '" aria-hidden="true"></span>';
 
 function audienceProgress(current) {
   return '<ol class="experience-progress" aria-label="Demo steps">' + ['Architecture', 'Collaborate', 'Summary'].map((label, index) => {

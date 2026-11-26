@@ -26,7 +26,7 @@ import { hermesModelChoices } from './hermes-model-choice.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const digest = text => createHash('sha256').update(String(text)).digest();
 const bearer = req => /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(req.headers.authorization ?? '')?.[1];
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 async function body(req) {
   requireThat((req.headers['content-type'] ?? '').startsWith('application/json'), 'CONTENT_TYPE', 'Requests must use JSON.', 415);

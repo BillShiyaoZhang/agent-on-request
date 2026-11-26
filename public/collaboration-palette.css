@@ -1,0 +1,78 @@
+/* The introduction and workbench share an HTML entry point. */
+:root:has(> body:not(.intro-page)) {
+  --paper: #fcf6ec;
+  --paper-light: #fffaf3;
+  --bg: var(--paper);
+  --surface: #fffbf5;
+  --ink: #091633;
+  --muted: #53596a;
+  --line: #d3cabe;
+  --rule: #c8c0b4;
+  --soft: #f3eee6;
+  --alice-avatar: #e4edff url("/icons/agent-alice.svg") center / 78% 78% no-repeat;
+  --bob-avatar: #ffead7 url("/icons/agent-bob.svg") center / 78% 78% no-repeat;
+
+  --blue: #0649cf;
+  --blue-dark: #113c98;
+  --blue-soft: #e4ecfc;
+  --sage: #d65400;
+  --sage-dark: #983800;
+  --sage-soft: #ffe7d3;
+  --violet: #ae4300;
+  --violet-soft: #ffead8;
+  --amber: #a44007;
+  --amber-soft: #ffe8d1;
+  --teal: #1248ae;
+  --teal-darker: #0d337e;
+  --teal-soft: #e8edfb;
+
+  --accent: #1349b5;
+  --accent-ink: #fff;
+  --hint: #eaf0fb;
+  --good: #e6eff8;
+  --good-ink: #244b79;
+  --warn: #ffe8cf;
+  --warn-ink: #8b3909;
+  --danger: #9e2d26;
+  accent-color: var(--blue);
+}
+
+/* The calendar, research workspace and operator console also support dark mode. */
+@media (prefers-color-scheme: dark) {
+  :root:has(> body > .app-shell) {
+    --paper: #171b25;
+    --paper-light: #212633;
+    --surface: #222832;
+    --ink: #edf0fa;
+    --muted: #b6bfce;
+    --line: #444b58;
+    --rule: #505866;
+    --soft: #2a313e;
+    --blue: #99bdff;
+    --blue-dark: #bfd4ff;
+    --blue-soft: #273851;
+    --sage: #ffa973;
+    --sage-dark: #ffc9a6;
+    --sage-soft: #483227;
+    --violet: #ffb580;
+    --violet-soft: #422e25;
+    --amber: #ffbd85;
+    --amber-soft: #483327;
+    --teal: #a6c7ff;
+    --teal-darker: #c9dfff;
+    --teal-soft: #27374f;
+    --accent: #a7c6ff;
+    --accent-ink: #142847;
+    --hint: #29354b;
+    --good: #253847;
+    --good-ink: #afcfe9;
+    --warn: #493328;
+    --warn-ink: #ffd2ac;
+    --danger: #ffb9af;
+  }
+}
+
+body:not(.intro-page) {
+  background-color: var(--bg);
+  color: var(--ink);
+}

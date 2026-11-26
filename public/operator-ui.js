@@ -10,8 +10,7 @@ const icon = kind => {
     send: '<path d="m3 12 18-9-6 18-3-7Z"/><path d="m12 14 9-11"/>',
     receipt: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6m-12 9h8"/>',
     outcome: '<circle cx="12" cy="12" r="9"/><path d="m7 12 3 3 7-7"/>',
-    people: '<circle cx="8" cy="8" r="3"/><path d="M2 20v-3a6 6 0 0 1 12 0v3m2-16a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 5v2"/>',
-    link: '<path d="m10 13 4-4m-6 6-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m2 8a3 3 0 0 0 4 0l4-4a3 3 0 0 0-4-4l-1 1"/>'
+    people: '<circle cx="8" cy="8" r="3"/><path d="M2 20v-3a6 6 0 0 1 12 0v3m2-16a3 3 0 0 1 0 6m2 3a6 6 0 0 1 4 5v2"/>'
   };
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + paths[kind] + '</svg>';
 };
@@ -78,7 +77,7 @@ function renderConnectionHtml(runtime) {
     const endpointState = !runtime ? 'Status unavailable'
       : !transport ? 'Inactive in this runtime'
         : listening ? 'Listening' : 'Offline';
-    return '<article class="operator-connection" data-agent-comm="' + role + '"><span class="operator-icon operator-blue">' + icon('link') + '</span><div><h4>' + label + ' · ' + role + '</h4><span class="tag ' + (listening ? 'good' : transport ? 'warn' : '') + '">' + endpointState + '</span>'
+    return '<article class="operator-connection" data-agent-comm="' + role + '"><span class="operator-icon" data-agent-icon="' + role + '" aria-hidden="true"></span><div><h4>' + label + ' · ' + role + '</h4><span class="tag ' + (listening ? 'good' : transport ? 'warn' : '') + '">' + endpointState + '</span>'
       + (address ? '<code>' + escapeHtml(address) + '</code>' : '')
       + (agent ? '<small>' + (agent.online ? 'Agent available' : 'Agent unavailable') + '</small>' : '') + '</div></article>';
   }).join('');

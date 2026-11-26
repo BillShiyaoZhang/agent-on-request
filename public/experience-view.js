@@ -1,5 +1,6 @@
 import { describeActivity, describeAgentState } from './research-conversation.js';
 import { displayText } from './i18n.js';
+export { landing } from './experience-intro.js';
 
 export const ROLES = ['Alice', 'Bob'];
 export const SCENARIOS = ['schedule', 'select_presentation', 'prepare_discussion'];
@@ -162,59 +163,6 @@ export function strings(lang) {
 
 function avatar(role) {
   return `<span class="avatar ${roleClass(role)}" aria-hidden="true">${role[0]}</span>`;
-}
-
-function samples(i18n) {
-  const { t } = i18n;
-  return {
-    Alice: [t('研究问题', 'Research question'), t('语义模型', 'Semantic model'), t('实验', 'Experiment'), t('有证据的结论', 'Supported claim')],
-    Bob: [t('使用情境', 'Use context'), t('交互方案', 'Interaction design'), t('观察', 'Observation'), t('研究发现', 'Research finding')],
-  };
-}
-
-function landingGraph(role, i18n) {
-  const { t } = i18n;
-  const [a, b, c, d] = samples(i18n)[role];
-  const nodes = [
-    { id: 'context', label: a, x: 20, y: 58 },
-    { id: 'work', label: b, x: 46, y: 26 },
-    { id: 'evidence', label: c, x: 59, y: 70 },
-    { id: 'finding', label: d, x: 84, y: 39 },
-  ];
-  const edges = [['context', 'work'], ['work', 'evidence'], ['work', 'finding'], ['evidence', 'finding']];
-  return `<article class="overview-agent ${roleClass(role)}">
-    <div class="owner-person"><span class="person-icon" aria-hidden="true"></span><span>${role}<small>${t('主人', 'Owner')}</small></span></div>
-    <div class="agent-name">${avatar(role)}<span><strong>${role}</strong><small>${t('个人 Hermes 助理', 'Personal Hermes assistant')}</small></span></div>
-    <div class="overview-knowledge">
-      <div class="overview-legend"><span class="legend-open" aria-hidden="true"></span><strong>${t('本体', 'Ontology')}</strong><small>${t('概念与关系', 'Concepts and relationships')}</small></div>
-      <div class="schema-example" aria-hidden="true"><span>${a}</span><span>→</span><span>${b}</span></div>
-      <div class="overview-legend"><span class="legend-full" aria-hidden="true"></span><strong>${t('知识图谱', 'Knowledge graph')}</strong><small>${t('事实与来源', 'Facts and sources')}</small></div>
-      <div class="graph-board intro-graph" data-edges="${esc(JSON.stringify(edges))}"><canvas aria-hidden="true"></canvas>
-      ${nodes.map(node => `<span class="graph-node" style="--x:${node.x}%;--y:${node.y}%" data-graph-node data-id="${node.id}"><i class="graph-dot"></i><span>${node.label}</span></span>`).join('')}</div>
-    </div>
-  </article>`;
-}
-
-export function landing(i18n) {
-  const { t } = i18n;
-  return `<section class="landing-grid">
-    <div class="landing-lead">
-      <h1>${t('各有知识，<br>如何一起工作？', 'Separate knowledge.<br>Shared work.')}</h1>
-      <p>${t('观察两位研究者的 Hermes 助理如何理解彼此、交换信息，并在需要时请主人决定。', 'Follow two researchers’ Hermes assistants as they make sense of each other’s knowledge, exchange information and ask their owners to decide.')}</p>
-      <div class="actions"><a class="button primary" href="/demo">${t('进入演示', 'Enter the demo')} <span aria-hidden="true">↗</span></a>
-      <a class="text-link" href="/demo?mode=replay">${t('观看回放', 'Watch a replay')}</a></div>
-    </div>
-    <div class="architecture" aria-label="${t('独立的主人、助理和知识空间，通过有限的信息交换协作', 'Independent owners, assistants and knowledge spaces connected by scoped exchange')}">
-      ${landingGraph('Alice', i18n)}
-      <div class="architecture-bridge"><span aria-hidden="true">⟷</span><small>${t('定义与获准信息', 'Definitions and permitted data')}</small></div>
-      ${landingGraph('Bob', i18n)}
-    </div>
-  </section>
-  <section class="storyboard" aria-label="${t('协作过程示意', 'How the collaboration works')}">
-    <div><span class="story-symbol" aria-hidden="true">◇↔◇</span><h2>${t('读懂术语', 'Compare meanings')}</h2><p>${t('对照两边的定义和适用范围。', 'Compare definitions and where they apply.')}</p></div>
-    <div><span class="story-symbol human" aria-hidden="true">◎ ⨯ ✓</span><h2>${t('主人决定', 'Ask the owner')}</h2><p>${t('检查接收方与字段，按需收窄。', 'Review the recipient and the exact fields.')}</p></div>
-    <div><span class="story-symbol" aria-hidden="true">□→✓</span><h2>${t('确认交付', 'Verify delivery')}</h2><p>${t('沿回执找到图谱中新增的记录。', 'Follow the receipt to a new graph record.')}</p></div>
-  </section>`;
 }
 
 function statusOf(agent, state, chat, i18n) {

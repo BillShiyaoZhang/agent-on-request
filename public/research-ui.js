@@ -20,7 +20,6 @@ function icon(kind) {
     closed: '<path d="M8 27h16V5H8zm4-9 3 3 6-7"/>',
     waiting: '<circle cx="16" cy="16" r="12"/><path d="M16 8v9l6 3"/>',
     event: '<path d="M5 16h7l3-8 4 16 3-8h5"/>',
-    person: '<circle cx="16" cy="10" r="5"/><path d="M6 28v-4a10 10 0 0 1 20 0v4"/>',
     knowledge: '<circle cx="7" cy="16" r="4"/><circle cx="24" cy="7" r="4"/><circle cx="24" cy="25" r="4"/><path d="m11 14 9-5m-9 9 9 5"/>',
     data: '<rect x="5" y="5" width="22" height="23" rx="4"/><path d="M5 13h22m-14 0v15m7-15v15"/>',
     skills: '<path d="m18 3-12 16h9l-1 10 12-17h-9Z"/>',
@@ -100,7 +99,7 @@ function changeHtml(previous, snapshot, id) {
 }
 function deliveryHtml(snapshot, id) {
   const alice = received(snapshot, 'aliceToBob'), bob = received(snapshot, 'bobToAlice');
-  const flow = '<div class="research-delivery-flow" role="img" aria-label="' + alice.length + ' confirmed deliveries to Bob and ' + bob.length + ' confirmed deliveries to Alice"><span class="research-flow-agent alice">' + icon('person') + '<strong>Alice</strong></span><div class="research-flow-counts"><span class="alice-to-bob">' + alice.length + ' to Bob <span aria-hidden="true">→</span></span><span class="bob-to-alice"><span aria-hidden="true">←</span> ' + bob.length + ' to Alice</span></div><span class="research-flow-agent bob">' + icon('person') + '<strong>Bob</strong></span></div>';
+  const flow = '<div class="research-delivery-flow" role="img" aria-label="' + alice.length + ' confirmed deliveries to Bob and ' + bob.length + ' confirmed deliveries to Alice"><span class="research-flow-agent alice"><span data-agent-icon="Alice" aria-hidden="true"></span><strong>Alice</strong></span><div class="research-flow-counts"><span class="alice-to-bob">' + alice.length + ' to Bob <span aria-hidden="true">→</span></span><span class="bob-to-alice"><span aria-hidden="true">←</span> ' + bob.length + ' to Alice</span></div><span class="research-flow-agent bob"><span data-agent-icon="Bob" aria-hidden="true"></span><strong>Bob</strong></span></div>';
   const receipts = [...alice.map(receipt => ({ direction: 'Alice → Bob', receipt })), ...bob.map(receipt => ({ direction: 'Bob → Alice', receipt }))];
   const content = receipts.length ? receipts.map(({ direction, receipt }, index) => disclosure(id + '-receipt-' + index, escapeHtml(direction), escapeHtml(array(receipt.fields).join(', ') || 'None'), '<dl class="definition-list"><dt>Received at</dt><dd>' + escapeHtml(dateLabel(receipt.receivedAt)) + '</dd><dt>Operation</dt><dd class="mono">' + escapeHtml(receipt.operationId) + '</dd></dl>' + pretty(receipt))).join('') : '<p class="muted">No confirmed deliveries at this step.</p>';
   return '<section class="research-delivery-summary"><h4>Confirmed deliveries at this step</h4>' + flow + disclosure(id + '-deliveries', 'Inspect delivered information', 'Exact fields, values and receipts', content) + '</section>';

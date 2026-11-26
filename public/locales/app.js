@@ -1,8 +1,8 @@
 // Presentation text only. Protocol identifiers, submitted values and evidence
 // remain in their original form; the UI localizer never rewrites application data.
 export const messages = {
-  'Agent on Request': 'Agent on Request',
-  'Agent on Request home': 'Agent on Request 首页',
+  'Ontology-based Cross-Domain LLM-Agents Collaboration': 'Ontology-based Cross-Domain LLM-Agents Collaboration',
+  'Ontology-based Cross-Domain LLM-Agents Collaboration home': 'Ontology-based Cross-Domain LLM-Agents Collaboration 首页',
   'Two agents. Your sharing boundary.': '两个智能体，由你决定共享边界。',
   'Connecting': '连接中',
   'Researcher sign in': '研究者登录',

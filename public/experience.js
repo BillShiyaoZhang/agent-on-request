@@ -7,8 +7,16 @@ const announcer = document.getElementById('experience-announcement');
 const params = new URLSearchParams(location.search);
 const route = location.pathname.replace(/\/$/, '') || '/';
 const view = route === '/demo/bob' ? 'bob' : route === '/demo' ? 'demo' : 'intro';
+document.body.classList.toggle('intro-page', view === 'intro');
+const projectTitle = document.title;
+if (view !== 'intro') {
+  const projectHeading = document.querySelector('.project-heading');
+  projectHeading.replaceWith(projectHeading.querySelector('.brand'));
+}
 const role = view === 'bob' ? 'Bob' : 'Alice';
 const bobInitialTab = params.get('tab') === 'knowledge' ? 'knowledge' : 'chat';
+let openBobGraph = view === 'demo' && params.get('mode') !== 'replay'
+  && bobInitialTab === 'knowledge' && location.hash === '#agent-title-Bob';
 const workspaceId = /^[a-f0-9-]{36}$/i.test(params.get('workspace') ?? '') ? params.get('workspace') : null;
 const aliceKey = 'experience:alice';
 const bobKey = id => `experience:bob:${id}`;
@@ -99,7 +107,8 @@ function restoreContext() {
   }
   const context = cache(contextKey(ui.id));
   if (context?.tabs) ui.tabs = { ...ui.tabs, ...context.tabs };
-  ui.eventId ??= context?.eventId ?? null;
+  if (openBobGraph) ui.tabs.Bob = 'knowledge';
+  else ui.eventId ??= context?.eventId ?? null;
   if (context?.focus) ui.graphFocus = context.focus;
 }
 
@@ -111,7 +120,8 @@ function rememberContext() {
 
 function navigation(i18n) {
   const { t } = i18n;
-  return view === 'intro' ? `<a class="masthead-link current" href="/" aria-current="page">${t('演示说明', 'About the demo')}</a>`
+  return view === 'intro' ? `<a class="intro-replay" href="/demo?mode=replay">${t('观看回放', 'Watch a replay')}</a>
+    <a class="intro-enter" href="/demo">${t('进入演示', 'Enter demo')}</a>`
     : view === 'bob' ? `<a class="masthead-link" href="${esc(url('/demo', ui.id, ui.eventId))}">← ${t('返回演示', 'Back to demo')}</a>`
     : `${ui.id && ui.live && !ui.replayMode ? `<a class="masthead-link bob-entry" href="${esc(url('/demo/bob', ui.id, ui.eventId))}"><span aria-hidden="true">B</span>${t('Bob 主人视角', 'Bob’s owner view')}</a>` : ''}
     <button type="button" class="masthead-link leave" data-action="end" ${ui.busy ? 'disabled' : ''}>${t('结束演示', 'End the demo')}</button>`;
@@ -160,9 +170,11 @@ function replayBar(i18n) {
 
 function modelPicker(state) {
   const models = arr(ui.catalog?.models);
-  if (!models.some(model => model.id === state.model)) return '';
+  const available = models.some(model => model.available);
+  const currentListed = models.some(model => model.id === state.model);
   return `<div class="model-picker"><label for="experience-model">Model</label>
-    <select id="experience-model" ${modelLocked(state) ? 'disabled' : ''}>
+    <select id="experience-model" ${!available || modelLocked(state) ? 'disabled' : ''}>
+      ${currentListed ? '' : `<option value="" selected disabled>${available ? 'Choose a model' : 'Live models unavailable'}</option>`}
       ${models.map(model => `<option value="${esc(model.id)}" ${model.id === state.model ? 'selected' : ''} ${model.available ? '' : 'disabled'}>${esc(model.label)}${model.available ? '' : ' (unavailable)'}</option>`).join('')}
     </select></div>`;
 }
@@ -233,8 +245,9 @@ function render() {
   deferredRender = false;
   const i18n = lex();
   const { t } = i18n;
-  document.title = view === 'intro' ? 'Agent on Request'
-    : `${view === 'bob' ? t('Bob 主人视角', 'Bob’s owner view') : t('协作演示', 'Collaboration demo')} · Agent on Request`;
+  if (view !== 'intro') {
+    document.title = `${view === 'bob' ? t('Bob 主人视角', 'Bob’s owner view') : t('协作演示', 'Collaboration demo')} · ${projectTitle}`;
+  }
   const focus = controlKey(document.activeElement);
   const waitPin = main.querySelector('#host-pin')?.value;
   const scrolls = new Map([...main.querySelectorAll('[data-chat-scroll], [data-lens-scroll], [data-timeline-scroll]')].map(el => [
@@ -246,6 +259,11 @@ function render() {
   }
   destroyGraphs();
   nav.innerHTML = navigation(i18n);
+  const enteringBobGraph = openBobGraph && ui.ready && ui.live && !ui.replayMode;
+  if (enteringBobGraph) {
+    const record = params.get('record');
+    ui.graphFocus.Bob = arr(ui.live.agents?.Bob?.knowledge?.nodes).find(node => node.id === record)?.id;
+  }
   main.innerHTML = `${ui.error ? `<p class="notice" role="alert">${esc(localError(ui.error, i18n))}</p>` : ''}${contents(i18n)}`;
   if (waitPin && main.querySelector('#host-pin')) main.querySelector('#host-pin').value = waitPin;
   for (const element of main.querySelectorAll('details[data-details]')) {
@@ -266,6 +284,13 @@ function render() {
   }
   const graphContext = ui.replayMode ? ['replay', ui.replay?.id] : ['live', ui.id, ui.live?.owner];
   destroyGraphs = connectGraphCanvases(main, selectGraphNode, JSON.stringify(graphContext));
+  if (enteringBobGraph) {
+    openBobGraph = false;
+    rememberContext();
+    history.replaceState(null, '', url('/demo', ui.id, ui.eventId));
+    main.querySelector('[data-action="agent-tab"][data-role="Bob"][data-tab="knowledge"]')?.focus({ preventScroll: true });
+    main.querySelector('#agent-title-Bob')?.scrollIntoView({ block: 'start' });
+  }
 }
 
 function localError(error, { t }) {
@@ -357,21 +382,31 @@ async function enterLive() {
   await refresh(true);
 }
 
+function setReplayUrl(id) {
+  const query = new URLSearchParams({ mode: 'replay' });
+  if (id) query.set('recording', id);
+  history.replaceState(null, '', `/demo?${query}`);
+}
+
 async function loadReplay(id) {
   stopPlayer();
   ui.replay = await api(`/api/research/replays/${encodeURIComponent(id)}`, undefined, null);
   ui.cursor = 0;
   ui.eventId = null;
+  setReplayUrl(ui.replay.id);
 }
 
 async function enterReplay() {
   ++revision;
   fetching = false;
   ui.replayMode = true;
-  history.replaceState(null, '', '/demo?mode=replay');
+  const requested = ui.replay?.id ?? new URLSearchParams(location.search).get('recording');
+  setReplayUrl(requested);
   if (ui.replay) return;
-  ui.replays = arr(await api('/api/research/replays', undefined, null));
-  if (ui.replays.length) await loadReplay(ui.replays[0].id);
+  ui.replays = arr(await api('/api/research/replays', undefined, null)).filter(item => typeof item?.id === 'string' && item.id);
+  const recording = ui.replays.find(item => item.id === requested) ?? ui.replays[0];
+  if (recording) await loadReplay(recording.id);
+  else setReplayUrl();
 }
 
 async function openExperience() {

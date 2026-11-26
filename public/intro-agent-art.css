@@ -1,0 +1,15 @@
+.intro-agent-portrait { margin: 0; color: #081838; container-type: inline-size; }
+.portrait-drawing { display: block; width: 100%; height: auto; overflow: hidden; }
+.portrait-drawing text { fill: currentColor; font-family: Arial, "PingFang SC", sans-serif; }
+.portrait-ontology-label { font-size: 22px; font-weight: 800; letter-spacing: -.4px; }
+.portrait-domain { font-size: 20px; font-weight: 650; }
+.portrait-plate-name { font-size: 32px; font-weight: 800; letter-spacing: -.7px; }
+.portrait-plate-kind { font-size: 17px; font-weight: 650; letter-spacing: -.25px; }
+.portrait-mobile-caption { display: none; }
+
+@container (max-width: 235px) {
+  .portrait-ontology-label, .portrait-plate-kind { display: none; }
+  .portrait-ontology-graph { transform: translateY(-19px); }
+  .portrait-plate-name { font-size: 37px; transform: translateY(13px); }
+  .portrait-mobile-caption { display: block; font: 650 .72rem/1.3 var(--sans, sans-serif); text-align: center; margin-top: .35rem; }
+}

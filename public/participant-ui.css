@@ -1,5 +1,4 @@
-.experience-avatar { display:grid; place-items:center; flex:none; width:42px; height:42px; background:var(--blue-soft); color:var(--blue); border-radius:12px; }
-.experience-avatar.bob { color:var(--violet); background:var(--violet-soft); }
+.experience-avatar { display:grid; place-items:center; flex:none; width:42px; height:42px; border-radius:12px; }
 .experience-avatar.system { color:var(--teal); background:var(--teal-soft); }
 .experience-avatar svg { display:block; width:29px; height:29px; }
 .experience-progress { display:flex; align-items:center; gap:8px; padding:0; margin:0 0 20px; list-style:none; }

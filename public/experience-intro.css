@@ -1,0 +1,115 @@
+@import url("./intro-agent-art.css");
+@import url("./intro-research-index.css");
+
+.intro-page {
+  --intro-ink: #071332;
+  --intro-blue: #0649cf;
+  --intro-orange: #ed6107;
+  background: #fcf6ec;
+  color: var(--intro-ink);
+  min-height: 100vh;
+  font-family: Inter, "Helvetica Neue", Arial, "PingFang SC", sans-serif;
+}
+.intro-page .shell { max-width: 1740px; padding-inline: clamp(1rem, 2.5vw, 2.6rem); }
+.intro-page .masthead { padding-block: clamp(1rem, 1.65vw, 1.8rem); gap: 1rem; }
+.intro-page .masthead::after { inset-inline: clamp(1rem, 2.5vw, 2.6rem); height: 2px; background: var(--intro-ink); }
+.project-heading { min-width: 0; }
+.intro-page .brand { gap: clamp(.6rem, 1.1vw, 1.2rem); align-items: baseline; font: 800 clamp(2.15rem, 4.7vw, 5.1rem)/.99 Inter, "Helvetica Neue", Arial, sans-serif; letter-spacing: -.045em; }
+.intro-page .brand-mark { background: none; width: .85em; height: .55em; border-radius: 0; transform: none; }
+.intro-page .brand-mark::before, .intro-page .brand-mark::after { content: ""; position: absolute; height: 100%; width: 54%; top: 0; border: 0; }
+.intro-page .brand-mark::before { left: 0; background: var(--intro-blue); border-radius: 70% 15% 12% 70%; transform: skew(-23deg); }
+.intro-page .brand-mark::after { left: 48%; background: var(--intro-orange); border-radius: 8% 70% 60% 15%; transform: skew(-23deg); }
+.intro-page .masthead-actions { flex-wrap: nowrap; gap: clamp(.8rem, 1.4vw, 1.5rem); }
+.intro-replay { font-size: clamp(.79rem, 1vw, .95rem); text-underline-offset: .24em; }
+.intro-enter { display: inline-block; border-radius: 2em; padding: .42em 1.3em; color: #fff; background: linear-gradient(170deg,#e95700,#c84400); text-decoration: none; white-space: nowrap; font-weight: 720; font-size: clamp(1rem, 1.35vw, 1.5rem); line-height: 1.1; }
+.intro-enter:hover { background: #bd4100; }
+.intro-page :focus-visible { outline: 3px solid var(--intro-blue); outline-offset: 3px; }
+.intro-page .project-contact address { border-top-color: #d8cebf; }
+.intro-page .project-contact a { color: var(--intro-blue); }
+
+.intro-page .headline-line { display: block; }
+.headline-line > span { white-space: nowrap; }
+.initial-state { display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1.2rem; padding-block: clamp(.85rem, 1.4vw, 1.45rem); }
+.initial-state h2 { font-size: clamp(.96rem, 1.2vw, 1.3rem); font-weight: 760; letter-spacing: -.035em; line-height: 1.2; }
+.initial-state ul { display: flex; flex-wrap: wrap; gap: .18rem 1rem; margin: 0; padding: 0; list-style: none; }
+.initial-state li { display: flex; align-items: baseline; gap: .5em; font-size: clamp(.76rem, 1vw, 1.05rem); font-weight: 600; line-height: 1.38; letter-spacing: -.02em; }
+.initial-state li::before { content: ""; width: .65em; height: .65em; border-radius: 50%; background: var(--intro-orange); flex: none; }
+
+.dialogue-stage { display: grid; grid-template-columns: minmax(0, 27fr) minmax(0, 46fr) minmax(0, 27fr); align-items: start; margin-inline: calc(-1 * clamp(.2rem, .85vw, 1rem)); padding-bottom: clamp(.75rem, 1.65vw, 1.65rem); }
+.dialogue-agent, .conversation-score { min-width: 0; }
+.portrait-art { display: grid; align-items: end; aspect-ratio: 456 / 346; }
+.portrait-skills { width: 77%; margin-inline-start: 7%; }
+.role-bob .portrait-skills { margin-inline-start: auto; margin-inline-end: 5%; }
+.portrait-skills h3 { padding-bottom: .08em; border-bottom: 1.5px solid; font-size: clamp(1.05rem, 1.58vw, 1.64rem); letter-spacing: -.035em; line-height: 1.15; }
+.skill-owner { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+.portrait-skills summary { min-height: 2.1em; display: grid; grid-template-columns: clamp(2.3rem, 4.9vw, 5rem) minmax(0, 1fr); align-items: center; gap: .45em; cursor: pointer; list-style: none; font-size: clamp(.85rem, 1.14vw, 1.18rem); font-weight: 500; line-height: 1.2; }
+.portrait-skills summary::-webkit-details-marker { display: none; }
+.portrait-skills summary:hover > span:last-child, .portrait-skills details[open] summary > span:last-child { text-decoration: underline; text-underline-offset: .18em; }
+.portrait-skill-detail { font-size: .82rem; line-height: 1.45; border-left: 2px solid var(--intro-blue); padding-inline-start: .65rem; margin: .18rem 0 .55rem; }
+.role-bob .portrait-skill-detail { border-color: var(--intro-orange); }
+.portrait-skill-detail code { font-size: .75rem; }
+.portrait-skill-detail p { margin-top: .2rem; }
+.skill-pictogram { display: grid; width: 100%; height: 2em; align-items: center; justify-content: center; color: var(--intro-blue); }
+.skill-pictogram i { display: block; position: relative; }
+.skill-pictogram.communication i { width: 2.05em; height: 1.17em; background: var(--intro-blue); border-radius: .37em; }
+.skill-pictogram.communication i::before { content: ""; position: absolute; top: 100%; left: .3em; border: .21em solid transparent; border-top-color: var(--intro-blue); border-left-color: var(--intro-blue); }
+.skill-pictogram.communication i::after { content: ""; width: .23em; height: .23em; border-radius: 50%; background: white; position: absolute; top: .47em; left: .47em; box-shadow: .45em 0 #fff, .9em 0 #fff; }
+.skill-pictogram.memory i { width: 2.2em; height: 1.2em; transform: rotate(-30deg); }
+.skill-pictogram.memory i::before, .skill-pictogram.memory i::after { content: ""; position: absolute; width: 1.15em; height: .66em; top: .23em; border: .18em solid #0c3178; border-radius: .7em; box-sizing: border-box; }
+.skill-pictogram.memory i::before { left: .04em; }
+.skill-pictogram.memory i::after { right: .04em; }
+.skill-pictogram.approval i { transform: rotate(-12deg); padding: .08em .22em .07em; border: .14em solid; border-radius: .24em; color: #c54900; font: 800 .93em/1 "Arial Narrow", Arial, sans-serif; letter-spacing: -.045em; }
+
+.conversation-score { align-self: stretch; display: flex; align-items: center; padding: 2.6vw 0 .45vw; }
+.conversation-score ol { margin: 0; padding: 0; width: 100%; list-style: none; display: grid; gap: clamp(.95rem, 2.15vw, 2.4rem); }
+.score-turn { --wash: #d9e5fa; --bubble: #c4d7ff; display: flex; position: relative; isolation: isolate; align-items: center; justify-content: space-between; gap: clamp(.42rem, 1.1vw, 1.25rem); min-height: clamp(4.4rem, 6.25vw, 6.7rem); padding: .9em 5.6% 0 7.3%; }
+.score-turn::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(120deg, var(--wash), color-mix(in srgb, var(--wash) 77%, #fffaf1)); clip-path: polygon(6% 22%,100% 0,96% 77%,0 100%); }
+.score-turn:nth-child(1) { transform: translateX(1.1%); }
+.score-turn:nth-child(3) { transform: translateX(-1.1%); }
+.score-turn.from-bob { --wash: #ffe2c9; --bubble: #ffd1ac; flex-direction: row-reverse; }
+.turn-party { position: relative; font-weight: 790; font-size: clamp(1rem, 1.9vw, 2rem); letter-spacing: -.045em; line-height: 1.05; }
+.turn-party::after { content: ""; position: absolute; top: calc(100% + .1em); left: 0; right: 0; height: .16em; background: var(--intro-blue); border-radius: .13em; }
+.party-bob::after { background: var(--intro-orange); }
+.turn-envelope { position: relative; display: block; margin-inline-start: 1.25%; width: clamp(2.55rem, 4.3vw, 4.65rem); flex: none; }
+.turn-envelope svg { width: 100%; display: block; }
+.turn-envelope strong { position: absolute; left: 60%; bottom: calc(100% + .35em); background: var(--bubble); padding: .29em .75em .32em; border-radius: 2em; font-size: clamp(.88rem, 1.43vw, 1.52rem); font-weight: 760; letter-spacing: -.035em; line-height: 1.05; white-space: nowrap; }
+.turn-envelope strong::after { content: ""; position: absolute; top: calc(100% - 2px); left: 14%; border: .25em solid transparent; border-top-color: var(--bubble); border-left-color: var(--bubble); }
+.from-bob .turn-envelope strong { left: auto; right: 68%; }
+.from-bob .turn-envelope strong::after { left: auto; right: 14%; transform: scaleX(-1); }
+.turn-envelope::before { content: ""; position: absolute; right: 94%; bottom: 96%; width: 36%; aspect-ratio: 1; background: var(--intro-orange); clip-path: polygon(93% 93%, 7% 58%, 0 76%, 93% 93%, 27% 18%, 48% 5%, 93% 93%, 76% 3%, 100% 0); }
+.from-bob .turn-envelope::before { right: auto; left: 94%; transform: scaleX(-1); }
+.turn-arrow { flex: 1; min-width: 1rem; border-top: clamp(2px,.16vw,3px) solid; position: relative; transform: rotate(-1deg); }
+.turn-arrow::after { content: ""; position: absolute; right: 0; top: -1px; width: clamp(.47rem, .85vw, .9rem); aspect-ratio: 1; border-top: clamp(2px,.23vw,4px) solid; border-right: clamp(2px,.23vw,4px) solid; transform: translateY(-50%) rotate(45deg); }
+.from-bob .turn-arrow { transform: scaleX(-1); }
+
+@media (max-width: 980px) {
+  .portrait-skills { width: 91%; margin-inline-start: 3%; }
+  .role-bob .portrait-skills { margin-inline-end: 2%; }
+}
+@media (max-width: 760px) {
+  .intro-page .masthead { align-items: start; flex-direction: column; }
+  .intro-page .brand { font-size: clamp(1.7rem, 5.9vw, 2.75rem); }
+  .initial-state { gap: .28rem .7rem; }
+  .initial-state ul { gap: .15rem .65rem; }
+  .initial-state li { font-size: .79rem; }
+  .dialogue-stage { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "alice-art bob-art" "dialogue dialogue" "alice-skills bob-skills"; margin: 0; gap: .5rem .9rem; }
+  .dialogue-agent { display: contents; }
+  .role-alice .portrait-art { grid-area: alice-art; }
+  .role-bob .portrait-art { grid-area: bob-art; }
+  .role-alice .portrait-skills { grid-area: alice-skills; }
+  .role-bob .portrait-skills { grid-area: bob-skills; }
+  .portrait-skills, .role-bob .portrait-skills { width: 100%; margin: 0; }
+  .skill-owner { position: static; width: auto; height: auto; margin: 0; clip-path: none; }
+  .portrait-skills summary { min-height: 44px; grid-template-columns: 2.5rem minmax(0, 1fr); gap: .3rem; }
+  .conversation-score { grid-area: dialogue; justify-self: center; width: min(100%, 36rem); padding: 1.1rem 0 .5rem; }
+  .conversation-score ol { gap: 1.1rem; }
+  .score-turn { min-height: 3.9rem; }
+}
+@media (max-width: 420px) {
+  .intro-page .masthead, .intro-page .masthead-actions { gap: .55rem; }
+  .intro-enter { font-size: .86rem; padding: .6em .8em; }
+  .intro-replay { font-size: .72rem; }
+  .portrait-skills summary { grid-template-columns: 2.35rem minmax(0, 1fr); font-size: .78rem; }
+  .skill-pictogram { font-size: .78rem; }
+  .skill-pictogram.approval i { font-size: .62rem; }
+}
