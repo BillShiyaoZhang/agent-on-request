@@ -46,7 +46,9 @@ test('a goal-specific peer follow-up delivers one authorized request field with 
   await assert.rejects(call('Alice', 'peer_request', { resourceId: draft.id }), { code: 'RESEARCH_COLLABORATION_DRAFT' });
   assert.equal(w.messages.length, 1);
   await approve(fixture, 'Bob', draft.id, ['request']);
-  const delivered = await call('Bob', 'peer_request', { resourceId: draft.id });
+  await assert.rejects(call('Bob', 'peer_request', { kind: 'research_material', resourceId: draft.id }), { code: 'PEER_REQUEST' });
+  await assert.rejects(call('Bob', 'peer_request', { kind: 'availability', resourceId: '' }), { code: 'RESEARCH_COLLABORATION_SCOPE' });
+  const delivered = await call('Bob', 'peer_request', { kind: '', resourceId: draft.id });
   const { receipt, signature, ...envelope } = w.messages.find(message => message.id === delivered.operationId);
   const { signature: receiptSignature, ...acknowledgment } = receipt;
   assert.equal(envelope.requestKind, 'peer_request');
@@ -109,7 +111,12 @@ test('selected ontology modules stay private until their exact version is author
   const otherReceipt = await call('Bob', 'peer_send', { resourceId: 'selected-ontology' });
   const proposal = await call('Alice', 'alignment_propose', { mappings });
   assert.deepEqual(proposal.mappings[0].sourceRefs, [receipt.operationId, otherReceipt.operationId]);
+  assert.deepEqual((await call('Alice', 'task_status')).pendingMappingReviews, []);
+  assert.deepEqual((await call('Bob', 'task_status')).pendingMappingReviews, [{ proposalId: proposal.id, from: 'Alice' }]);
+  await assert.rejects(call('Bob', 'alignment_accept', { proposalId: proposal.mappings[0].id, decision: 'accept' }),
+    error => error.code === 'RESEARCH_MAPPING_PEER' && error.message.includes(proposal.id));
   assert.equal((await call('Bob', 'alignment_accept', { proposalId: proposal.id, decision: 'accept' })).status, 'accepted');
+  assert.deepEqual((await call('Bob', 'task_status')).pendingMappingReviews, []);
 });
 
 async function exchangedProposal(call) {

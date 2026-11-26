@@ -1,6 +1,8 @@
 // Audience-facing summaries of recorded activity. These functions describe
 // evidence already exposed by the service; they do not create agent messages,
 // infer private material or turn a permission into proof of execution.
+import { translateText } from './i18n.js';
+
 const language = lang => (zh, en) => lang === 'en' ? en : zh;
 const text = value => typeof value === 'string' ? value.trim() : '';
 const list = value => Array.isArray(value) ? value : [];
@@ -73,7 +75,7 @@ function resultDescription(result, lang) {
     case 'no_common_time': return { title: T('暂时没有共同时间', 'No shared time found'), body: T('已交换的时段没有满足条件的共同空闲时间。', 'The exchanged slots contain no suitable shared time.') };
     case 'presentation_selected': return { title: T('选定共同参加的报告', 'A shared presentation was selected'),
       body: T(`双方共同选择 ${text(result.report?.id)}《${text(result.report?.title)}》。这场报告分别符合两位研究者的需求。`,
-        `Both selected ${text(result.report?.id)}: ${text(result.report?.title)}. It meets each researcher's own interests.`) };
+        `Both selected ${text(result.report?.id)}: ${translateText(text(result.report?.title), 'en')}. It meets each researcher's own interests.`) };
     case 'no_shared_presentation': return { title: T('暂时没有共同报告', 'No shared presentation found'), body: T('当前交换的信息中没有同时符合双方需求的报告。', 'The exchanged information contains no presentation meeting both researchers’ interests.') };
     case 'discussion_prepared': return { title: T('讨论已准备好，场地已确认', 'Discussion ready; venue confirmed'),
       body: T(`议程和材料协作已完成；场地预约服务确认了 ${day(result.reservation?.day, lang)} ${text(result.reservation?.time)} 的预约。`,
@@ -155,7 +157,8 @@ export function describeActivity(entry = {}, { lang = 'zh', task, conference, au
       if (data.resourceId === 'report-interests') {
         const reports = list(payload.reportIds).map(id => {
           const report = list(conference?.reports).find(item => item.id === id);
-          return report ? `${id}${lang === 'en' ? ': ' : '《'}${report.title}${lang === 'en' ? '' : '》'}` : text(id);
+          if (!report) return text(id);
+          return T(`${id}《${report.title}》`, `${id}: ${translateText(report.title, 'en')}`);
         }).filter(Boolean);
         return { title: T(`${from} 分享参会兴趣`, `${from} shared presentation interests`),
           body: reports.length ? T(`符合本方研究需求的报告有：${reports.join('；')}。${receipt}`, `Presentations matching this researcher’s interests: ${reports.join('; ')}. ${receipt}`)

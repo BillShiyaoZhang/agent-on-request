@@ -21,6 +21,7 @@ import { researchAudienceState } from './research-audience.mjs';
 import { loadResearchReplays } from './research-replay.mjs';
 import { hashPayload } from './runtime-helpers.mjs';
 import { resolveChatScheduleWindow } from './research-schedule.mjs';
+import { hermesModelChoices } from './hermes-model-choice.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const digest = text => createHash('sha256').update(String(text)).digest();
@@ -115,6 +116,7 @@ export async function createDemoServer(options = {}) {
       await researchChat.init();
     }
   } catch (error) { await Promise.allSettled([engine.close(), collaboration.close(), researchChat?.close()]); throw error; }
+  const nativeModels = researchChat && options.researchNative ? hermesModelChoices(options.codexLunaAvailable === true) : [];
   const adminTokens = new Map();
   const loginAttempts = new Map();
   const creations = new Map();
@@ -188,6 +190,7 @@ export async function createDemoServer(options = {}) {
       ? resolveChatScheduleWindow(turn.input, timeWindow, { now: Date.parse(turn.created_at) }) : timeWindow;
     const admitted = await collaboration.start(workspaceId, {
       type, mode: 'native', command: turn.input, locale: turn.locale, objective,
+      ...(turn.model_id ? { modelId: turn.model_id } : {}),
       origin: { kind: 'agent', role, requestId: turn.admission_id }, durationMinutes, timeWindow: effectiveWindow,
       ...(type === 'prepare_discussion' ? { requireReservation: outcome === 'discussion_booking' } : {})
     }, role);
@@ -203,6 +206,18 @@ export async function createDemoServer(options = {}) {
     if (expires && expires <= Date.now()) adminTokens.delete(token);
     requireThat(expires > Date.now(), 'ADMIN_AUTH', 'Sign in through the researcher window.', 401);
     return token;
+  }
+  async function audienceView(w, role) {
+    requireThat(w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
+    const peer = role === 'Alice' ? 'Bob' : 'Alice';
+    const peerState = { profile: collaboration.activeProfile(w, peer), seedManifest: w.seedManifests?.[peer], authorizations: collaboration.ledger(w, peer).list() };
+    const state = researchAudienceState(collaboration.view(w, role), peerState, { endedAt: w.endedAt });
+    if (researchChat?.inventory) {
+      await Promise.all(Object.keys(state.agents).map(async agentRole => {
+        if (agentRole === role || w.profiles[agentRole].synthetic) state.agents[agentRole].hermes = await researchChat.inventory(agentRole);
+      }));
+    }
+    return state;
   }
   function requireAdmin(req) { return openControls ? 'local-demo-open-controls' : requireOperator(req); }
   function participant(req, id) {
@@ -230,7 +245,7 @@ export async function createDemoServer(options = {}) {
         requireThat(new URL(req.headers.origin).host === req.headers.host, 'ORIGIN', 'The request origin does not match.', 403);
       }
       if (route === '/api/research/catalog' && req.method === 'GET') return json(res, { ...collaboration.catalog(),
-        chatAvailable: Boolean(researchChat), chatCollaborationAvailable: Boolean(chatAgentHashes.size) });
+        chatAvailable: Boolean(researchChat), chatCollaborationAvailable: Boolean(chatAgentHashes.size), models: nativeModels });
       const replayRoute = /^\/api\/research\/replays(?:\/([a-z0-9-]+))?$/.exec(route);
       if (replayRoute && req.method === 'GET') {
         const recordings = await (replays ??= loadResearchReplays());
@@ -261,22 +276,24 @@ export async function createDemoServer(options = {}) {
         requireThat(!exhibitOwnerClaim || w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
         await body(req); return json(res, await collaboration.claimOwner(w.id, 'Bob'));
       }
-      const researchWorkspace = /^\/api\/research\/workspaces\/([a-f0-9-]{36})(?:\/(tasks|commands|policies|revoke|query|decisions|end|research-task|policy-candidates|audience|chat)(?:\/([A-Za-z0-9_:-]+))?(?:\/(resume|decision))?)?$/.exec(route);
+      const researchWorkspace = /^\/api\/research\/workspaces\/([a-f0-9-]{36})(?:\/(tasks|commands|policies|revoke|query|decisions|end|research-task|policy-candidates|audience|chat|model)(?:\/([A-Za-z0-9_:-]+))?(?:\/(resume|decision))?)?$/.exec(route);
       if (researchWorkspace) {
         const { w, role } = collaboration.authorize(researchWorkspace[1], bearer(req));
         const section = researchWorkspace[2], recordId = researchWorkspace[3];
         if (!section && req.method === 'GET') return json(res, collaboration.view(w, role));
         if (section === 'audience' && !recordId && req.method === 'GET') {
+          return json(res, await audienceView(w, role));
+        }
+        if (section === 'model' && !recordId && req.method === 'POST') {
           requireThat(w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
-          const peer = role === 'Alice' ? 'Bob' : 'Alice';
-          const peerState = { profile: collaboration.activeProfile(w, peer), seedManifest: w.seedManifests?.[peer], authorizations: collaboration.ledger(w, peer).list() };
-          const state = researchAudienceState(collaboration.view(w, role), peerState, { endedAt: w.endedAt });
-          if (researchChat?.inventory) {
-            await Promise.all(Object.keys(state.agents).map(async agentRole => {
-              if (agentRole === role || w.profiles[agentRole].synthetic) state.agents[agentRole].hermes = await researchChat.inventory(agentRole);
-            }));
-          }
-          return json(res, state);
+          requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Alice’s owner chooses the experience model.', 403);
+          const input = await body(req);
+          requireThat(input && Object.keys(input).length === 1 && typeof input.model === 'string',
+            'HERMES_MODEL_CHOICE', 'Choose one model for this experience.', 422);
+          requireThat(nativeModels.some(({ id, available }) => id === input.model && available),
+            'HERMES_MODEL_UNAVAILABLE', 'This model is unavailable in the current deployment.', 409);
+          await collaboration.changeModel(w, input.model, () => ['Alice', 'Bob'].some(owner => researchChat.view(w.id, owner).status === 'running'));
+          return json(res, await audienceView(w, role));
         }
         if (section === 'chat' && !recordId && req.method === 'GET') {
           return json(res, researchChat?.view(w.id, role) ?? { available: false, messages: [], status: 'idle' });
@@ -286,7 +303,8 @@ export async function createDemoServer(options = {}) {
           const input = await body(req);
           requireThat(!w.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
           const received = w.messages.filter(message => message.to === role && message.receipt?.status === 'received');
-          return json(res, await researchChat.send(w.id, role, input, { scope: { profile: collaboration.activeProfile(w, role), received } }), 202);
+          const skillActions = collaboration.skillActions[role].list('owner_calendar');
+          return json(res, await researchChat.send(w.id, role, input, { scope: { profile: collaboration.activeProfile(w, role), received, skillActions, modelId: w.model } }), 202);
         }
         if (section === 'commands' && !recordId && req.method === 'POST') {
           requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Send shared collaboration commands to Alice.', 403);
@@ -300,7 +318,11 @@ export async function createDemoServer(options = {}) {
           await researchChat?.end(w.id);
           return json(res, state);
         }
-        if (section === 'research-task' && req.method === 'POST') { const input = await body(req); await collaboration.start(w.id, { type: 'research_work', mode: 'native', goal: input.goal }, role); return json(res, collaboration.view(w, role), 201); }
+        if (section === 'research-task' && req.method === 'POST') {
+          const input = await body(req);
+          await collaboration.start(w.id, { type: 'research_work', mode: 'native', goal: input.goal, locale: 'en' }, role);
+          return json(res, collaboration.view(w, role), 201);
+        }
         if (section === 'policy-candidates' && recordId && researchWorkspace[4] === 'decision' && req.method === 'POST') return json(res, await collaboration.decidePolicy(w.id, role, recordId, await body(req)));
         if (section === 'tasks' && req.method === 'POST' && !recordId) {
           requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Alice initiates this shared collaboration task.', 403);

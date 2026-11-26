@@ -1,13 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectLanguage, translateText } from '../public/i18n.js';
+import { displayText, translateText } from '../public/i18n.js';
+import { describeActivity } from '../public/research-conversation.js';
 import { MODEL_OUTPUT_DIAGNOSTICS } from '../src/model-provider.mjs';
 
-test('language follows the saved choice, then supported browser preferences', () => {
-  assert.equal(detectLanguage('en', ['zh-CN']), 'en');
-  assert.equal(detectLanguage(null, ['fr', 'zh-TW', 'en']), 'zh');
-  assert.equal(detectLanguage('invalid', ['en-US']), 'en');
-  assert.equal(detectLanguage(null, ['fr']), 'zh');
+test('English presentation uses the English part of bilingual graph data', () => {
+  assert.equal(displayText('个人计划与承诺记事本 / Owner’s planner', 'en'), 'Owner’s planner');
+  assert.equal(displayText('林美 (Mei Lin)', 'en'), 'Mei Lin');
+  assert.equal(displayText('Owner’s planner / Archive', 'en'), 'Owner’s planner / Archive');
+  assert.equal(translateText('我的备忘 / Archive', 'en'), '我的备忘 / Archive');
+});
+
+test('English narration uses the known English name of a talk recorded with its old title', () => {
+  const title = '让用户理解并审阅 Agent 的语义映射';
+  const report = { id: 'R3', title };
+  const entry = { kind: 'result', details: { outcome: 'presentation_selected', report } };
+  const presentation = describeActivity(entry, { lang: 'en' });
+  assert.match(presentation.body, /R3: Helping Users Understand and Review Agent Semantic Mappings/);
+  const share = { kind: 'message', name: 'peer_send', from: 'Bob', to: 'Alice',
+    details: { resourceId: 'report-interests', payload: { reportIds: ['R3'] } } };
+  assert.match(describeActivity(share, { lang: 'en', conference: { reports: [report] } }).body,
+    /R3: Helping Users Understand and Review Agent Semantic Mappings/);
+  assert.equal(report.title, title);
 });
 
 test('static and dynamic UI strings translate in both directions', () => {

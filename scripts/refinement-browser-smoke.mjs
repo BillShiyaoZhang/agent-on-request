@@ -124,17 +124,16 @@ try {
   await snapshot('models-reliability');
   checked.push('Model metric cards open one parameter group; style, length and retries follow edits, handle invalid numbers, preserve focus and match the validated review.');
 
-  await page.locator('#language-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang.startsWith('zh'));
-  assert.match(await page.locator('[data-model-overview="Alice"]').textContent(), /[\u4e00-\u9fff]/);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.doesNotMatch(await page.locator('[data-model-overview="Alice"]').textContent(), /\p{Script=Han}/u);
   assert.equal(await modelField('agents.Alice.maxTokens').inputValue(), '16384');
-  assert.match(await page.locator('[data-model-change-summary]').textContent(), /将发生哪些变化/);
+  assert.match(await page.locator('[data-model-change-summary]').textContent(), /What will change/);
   for (const colorScheme of ['light', 'dark']) for (const width of [320, 736, 1280]) {
     await page.emulateMedia({ colorScheme }); await page.setViewportSize({ width, height: 1000 });
     for (const view of ['models', 'config', 'participant']) {
       await nav(view);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, view + ' fits ' + width + 'px in ' + colorScheme);
-      if (width === 320 || width === 1280 && colorScheme === 'light') await snapshot(view + '-zh-' + colorScheme + '-' + width);
+      if (width === 320 || width === 1280 && colorScheme === 'light') await snapshot(view + '-' + colorScheme + '-' + width);
     }
   }
   await nav('models'); await page.locator('[data-model-key]').fill('unsaved-fictional-key');
@@ -144,7 +143,7 @@ try {
   assert.deepEqual(providerRequests, []);
   assert.deepEqual(rejectedResponses, ['/api/conditions/resolve']);
   assert.deepEqual(errors, []);
-  checked.push('Chinese and English labels retain input values; expanded layouts fit 320/736/1280 in both themes; secrets clear on navigation and no provider request runs.');
+  checked.push('English labels and edited values remain visible; expanded layouts fit 320/736/1280 in both themes; secrets clear on navigation and no provider request runs.');
   const report = { ok: true, checked, errors, externalProviderCalls: 0, records: 'Disposable in-memory service with fictional fixtures.' };
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));

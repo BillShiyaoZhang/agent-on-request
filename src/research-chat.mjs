@@ -92,9 +92,14 @@ function instructions(role, locale, scope, { collaborationAvailable, skillAction
       ? `Use collaboration_request to contact the paired agent, following agent-collaboration. Set the smallest objective and the matching outcome contract for the owner's intended result. Set outcome to capabilities only if the capability catalog itself is the requested result. Once the service accepts a task, the platform acknowledges it to your owner and runs the collaboration separately. Use collaboration_status to read progress or the result of an existing task, including follow-up requests. task_status, peer_send and task_checkpoint are tools for the separate task run, and are not skill_action names. Disclosure and protected actions use the owning agent's approvals and receipts.`
       : 'This private chat gives you no permission to exchange information or act on behalf of the other owner. You may help your owner prepare for a collaboration here.'
   ];
-  if (collaborationAvailable) parts.push('For a shared-time request, use only explicitly requested dates in the objective and timeWindow. Leave timeWindow empty when the owner gives no dates so the service searches the upcoming default window.');
+  if (collaborationAvailable) parts.push('When the owner asks you to contact the paired agent for a new joint result, use collaboration_request. The assigned collaboration has the scoped tools for gathering and verifying evidence from both agents.',
+    'Choose discussion_booking when the owner wants a reservation submitted after approval. A sourced agenda can be part of that result. Choose discussion_plan for an agenda-only result.',
+    'For a shared-time request, use only explicitly requested dates in the objective and timeWindow. Leave timeWindow empty when the owner gives no dates so the service searches the upcoming default window.');
   if (skillActionsAvailable || collaborationAvailable) parts.push(`Today's date in ${demoTimeZone} is ${demoDate.format(new Date())}.`);
-  if (skillActionsAvailable) parts.push('Use the installed workspace skills and skill_action for questions that need current local records. Cite the data returned by tools and leave missing records unspecified.');
+  const availableActions = array(scope?.skillActions).map(({ skillId, actionId }) => ({ skill: skillId, action: actionId }));
+  if (skillActionsAvailable && availableActions.length) {
+    parts.push(`Available skill_action calls in this owner chat: ${JSON.stringify(availableActions)}. Use these exact IDs when useful. Cite returned data and leave missing records unspecified.`);
+  }
   if (authorizationAvailable) parts.push("For your owner's questions about their permissions, read the formal records with owner_authorization_list and answer privately in chat. Cite the record IDs when helpful. Reading the ledger has no approval or execution effect.");
   if (knowledgeAvailable) parts.push("For questions about your owner's life, plans, or records, use owner_knowledge_search with a short literal keyword, an ontology type, or exact record IDs. Follow recorded relationships and dates across domains with focused follow-up queries. Treat results as evidence, cite record IDs, and distinguish dated facts from plans and inferences.");
   if (profile) {
@@ -194,7 +199,8 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
       };
       try {
         const output = await nativeClient.run({ role, sessionId, requestId: `demo-${turn.admission_id}`, text: turn.input,
-          instructions: turn.instructions, runId: turn.run_id, signal: controller.signal, onAdmitted, onObserved });
+          instructions: turn.instructions, runId: turn.run_id, signal: controller.signal, onAdmitted, onObserved,
+          ...(turn.model_id ? { modelId: turn.model_id } : {}) });
         if (controller.signal.aborted) return;
         db.prepare("UPDATE turns SET status = 'completed', output = ?, finished_at = ? WHERE seq = ? AND status = 'running'").run(output, now(), turn.seq);
       } catch (error) {
@@ -231,7 +237,7 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
       CREATE TABLE IF NOT EXISTS turns (
         seq INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL, owner TEXT NOT NULL, request_id TEXT NOT NULL, admission_id TEXT NOT NULL,
         input TEXT NOT NULL, instructions TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL, output TEXT, error_code TEXT,
-        created_at TEXT NOT NULL, finished_at TEXT, locale TEXT NOT NULL DEFAULT 'en', task_update TEXT, UNIQUE(workspace_id, owner, request_id)
+        created_at TEXT NOT NULL, finished_at TEXT, locale TEXT NOT NULL DEFAULT 'en', task_update TEXT, model_id TEXT, UNIQUE(workspace_id, owner, request_id)
       );
       CREATE INDEX IF NOT EXISTS turns_conversation ON turns(workspace_id, owner, seq);`);
     if (!db.prepare("SELECT 1 FROM pragma_table_info('turns') WHERE name = 'locale'").get()) {
@@ -239,6 +245,9 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     }
     if (!db.prepare("SELECT 1 FROM pragma_table_info('turns') WHERE name = 'task_update'").get()) {
       db.exec('ALTER TABLE turns ADD COLUMN task_update TEXT');
+    }
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('turns') WHERE name = 'model_id'").get()) {
+      db.exec('ALTER TABLE turns ADD COLUMN model_id TEXT');
     }
     for (const turn of db.prepare(`SELECT turns.*, conversations.session_id FROM turns JOIN conversations USING (workspace_id, owner)
       WHERE turns.status = 'running' AND conversations.ended = 0 ORDER BY turns.seq`).all()) {
@@ -300,9 +309,9 @@ export function createResearchChat({ directory, persist = true, nativeClient, co
     const prompt = instructions(role, locale, scope, { collaborationAvailable: Boolean(collaborate),
       skillActionsAvailable: Boolean(runSkillAction), authorizationAvailable: Boolean(readPermissions),
       knowledgeAvailable: role === 'Bob' && Boolean(searchKnowledge) });
-    const turn = db.prepare(`INSERT INTO turns(workspace_id,owner,request_id,admission_id,input,instructions,status,created_at,locale)
-      VALUES(?,?,?,?,?,?,'running',?,?) RETURNING *`)
-      .get(workspaceId, role, requestId, randomUUID(), message, prompt, now(), locale);
+    const turn = db.prepare(`INSERT INTO turns(workspace_id,owner,request_id,admission_id,input,instructions,status,created_at,locale,model_id)
+      VALUES(?,?,?,?,?,?,'running',?,?,?) RETURNING *`)
+      .get(workspaceId, role, requestId, randomUUID(), message, prompt, now(), locale, scope?.modelId ?? null);
     launch(turn, current.session_id);
     return view(workspaceId, role);
   }

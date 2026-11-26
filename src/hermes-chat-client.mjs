@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { resolveHermesEndpoint } from './hermes-research-client.mjs';
+import { resolveHermesEndpoint, verifiedHermesRuntime } from './hermes-research-client.mjs';
+import { hermesModelRoute } from './hermes-model-choice.mjs';
 import { RuntimeError, invariant } from './runtime-helpers.mjs';
 
 const roles = ['Alice', 'Bob'];
@@ -62,13 +63,14 @@ export function createHermesChatClient({ endpoints, fetchImpl = fetch, timeoutMs
     };
   }
 
-  async function run({ role, sessionId, requestId, text, instructions, runId, signal, onAdmitted, onObserved }) {
+  async function run({ role, sessionId, requestId, text, instructions, runId, signal, onAdmitted, onObserved, modelId }) {
+    const route = hermesModelRoute(modelId);
     const deadline = AbortSignal.timeout(timeoutMs);
     const combined = AbortSignal.any([signal, deadline]);
     try {
       if (!runId) {
         const admitted = await request(role, '/v1/runs', { signal: combined, method: 'POST', idempotencyKey: requestId,
-          payload: { input: text, session_id: sessionId, instructions } });
+          payload: { input: text, session_id: sessionId, instructions, ...route } });
         invariant(runIdentifier.test(admitted?.run_id ?? ''), 'HERMES_CHAT_TRANSPORT', 'Hermes returned an invalid chat run.', 502);
         runId = admitted.run_id;
         onAdmitted(runId);
@@ -84,6 +86,7 @@ export function createHermesChatClient({ endpoints, fetchImpl = fetch, timeoutMs
           invariant(result.status === 'completed' && result.completed !== false && !result.partial && !result.interrupted && !result.error
             && typeof result.output === 'string' && result.output.trim(),
           'HERMES_CHAT_FAILED', 'Hermes did not complete this chat turn.', 502);
+          if (modelId === 'codex-luna') verifiedHermesRuntime(result.runtime, route.model);
           return result.output.trim().slice(0, 32_000);
         }
         if (result.status === 'unknown' && typeof result.admission_id === 'string' && Number.isSafeInteger(result.execution_generation)) {
@@ -97,7 +100,7 @@ export function createHermesChatClient({ endpoints, fetchImpl = fetch, timeoutMs
     } catch (error) {
       if (signal.aborted) throw error;
       // Retire a known interrupted tool run before accepting a new turn in its session.
-      if (runId && !['HERMES_CHAT_FAILED', 'HERMES_CHAT_INTERRUPTED'].includes(error.code)) await stop(role, runId);
+      if (runId && !['HERMES_CHAT_FAILED', 'HERMES_CHAT_INTERRUPTED', 'HERMES_MODEL_MISMATCH'].includes(error.code)) await stop(role, runId);
       if (deadline.aborted) throw new RuntimeError('HERMES_CHAT_TIMEOUT', 'The Hermes chat turn timed out.', 504);
       throw error;
     }

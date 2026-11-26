@@ -11,6 +11,7 @@ import sys
 from tempfile import NamedTemporaryFile
 
 sys.path.insert(0, "/opt/hermes")
+from demo_codex_luna import configure_codex_luna, load_access_token
 from demo_skill_scope import archive_unscoped_skills, configure_skill_sources, manifest_skill_names
 
 HOME = Path("/opt/data")
@@ -133,7 +134,7 @@ def configure_explorer_scope(config, builtin_toolsets):
     return config != previous
 
 
-def configure(key, owner):
+def configure(key, owner, codex_available=False):
     from hermes_cli.config import load_env, require_readable_config_before_write, save_config, save_env_value
     from hermes_cli.tools_config import CONFIGURABLE_TOOLSETS
 
@@ -161,7 +162,8 @@ def configure(key, owner):
         })
     install_collaboration_plugin(owner)
     scope_changed = configure_explorer_scope(saved, (name for name, *_ in CONFIGURABLE_TOOLSETS))
-    if is_new_profile or scope_changed:
+    codex_changed = configure_codex_luna(saved, codex_available)
+    if is_new_profile or scope_changed or codex_changed:
         save_config(saved, strip_defaults=False)
         private_file(config_path, owner)
     return gateway_key
@@ -174,6 +176,7 @@ def main():
     key = Path("/run/secrets/minimax_cn_api_key").read_text(encoding="ascii").strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]{16,512}", key):
         raise ValueError("Set MINIMAX_CN_API_KEY for the explorer role")
+    codex_available = load_access_token()
     owner = pwd.getpwnam("hermes")
     # Initialize Hermes as its runtime owner. Stock s6 skips recursive ownership
     # repair when the volume's top directory already belongs to Hermes.
@@ -196,7 +199,7 @@ def main():
     os.setegid(owner.pw_gid)
     os.seteuid(owner.pw_uid)
     try:
-        gateway_key = configure(key, owner)
+        gateway_key = configure(key, owner, codex_available)
     finally:
         os.seteuid(0)
         os.setegid(0)

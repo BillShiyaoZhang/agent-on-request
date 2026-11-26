@@ -332,7 +332,7 @@ test('a capability inquiry publishes one receipt-backed answer with origin and n
     const chat = agentPanel(state.agents.Alice, state, {}, i18n);
     assert.equal(chat.split('Prototype review').length - 1, 1);
     assert.match(chat, /&lt;review notes&gt;/);
-    assert.match(chat, /Bob 助理|Bob’s agent/);
+    assert.match(chat, /class="chat-message from-peer">\s*<div class="message-meta"><strong>(Bob 助理|Bob’s agent)<\/strong>/);
     assert.match(chat, /询问已结束|Inquiry complete/);
     assert.match(chat, /查看回执|View receipt/);
     const trace = timeline(state, { event: selected }, i18n);
@@ -345,6 +345,26 @@ test('a capability inquiry publishes one receipt-backed answer with origin and n
   const absent = researchAudienceState({ ...ownerState, messages: [] }, { profile: bob });
   assert.equal(absent.tasks[0].result, null);
   assert.equal(absent.timeline.some(item => item.id === result.id), false);
+});
+
+test('both agent transcripts identify owner input, sent and received peer messages, and service notices', () => {
+  for (const [role, peer] of [['Alice', 'Bob'], ['Bob', 'Alice']]) {
+    const agent = { role, activity: [
+      event({ role, source: 'agent', from: role, to: peer }),
+      event({ role, source: 'agent', from: peer, to: role, direction: 'incoming' }),
+      event({ role, kind: 'approval', from: `owner:${role}`, to: role, direction: 'incoming', status: 'approved' }),
+      event({ role, kind: 'command', source: 'platform', from: 'controller', to: role, direction: 'incoming' }),
+    ] };
+    const chat = { messages: [{ role: 'user', text: 'Ask the other agent.' }, { role: 'assistant', text: 'I sent the request.' }] };
+    const markup = { owner: role, agents: { [role]: agent } };
+    const speakers = html => [...html.matchAll(/class="chat-message from-(\w+)"[^>]*>\s*<div class="message-meta"><strong>([^<]*)<\/strong>/g)]
+      .map(([, source, author]) => [source, author]);
+    const activitySpeakers = [['agent', role], ['peer', `${peer}’s agent`], ['owner', 'Owner'], ['platform', 'Collaboration service']];
+    assert.deepEqual(speakers(agentPanel(agent, markup, { chat }, strings('en'))), [
+      ['owner', 'Owner'], ['agent', role], ...activitySpeakers,
+    ]);
+    assert.deepEqual(speakers(agentPanel(agent, markup, { replay: true }, strings('en'))), activitySpeakers);
+  }
 });
 
 test('chat progress and the verified result stay in the originating conversation without repeating the activity result', () => {
@@ -374,8 +394,8 @@ test('chat progress and the verified result stay in the originating conversation
     assert.match(html, waiting);
     assert.match(html, /15:00–15:30 \(Asia\/Shanghai\)/);
     assert.equal(html.split(title).length - 1, 1);
-    assert.match(html, /data-task-id="task-current" data-collaboration-phase="progress" data-request-id="follow-up-turn"/);
-    assert.match(html, /data-task-id="task-current" data-collaboration-phase="result" data-request-id="starting-turn"/);
+    assert.match(html, /class="chat-message from-platform" data-task-id="task-current" data-collaboration-phase="progress" data-request-id="follow-up-turn"/);
+    assert.match(html, /class="chat-message from-platform" data-task-id="task-current" data-collaboration-phase="result" data-request-id="starting-turn"/);
     assert.match(html, /data-action="receipt" data-id="verified"/);
     assert.ok(timeline(state, { event: verified }, i18n).includes(title));
     assert.ok(agentPanel({ ...alice, activity: [] }, state, settings, i18n).includes(title));

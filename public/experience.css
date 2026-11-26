@@ -62,9 +62,6 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .masthead-link.leave { color: var(--amber); }
 .bob-entry { display: inline-flex; align-items: center; gap: .45rem; }
 .bob-entry span { display: inline-grid; place-items: center; width: 1.45rem; height: 1.45rem; border-radius: 50%; background: var(--sage); color: white; font: 700 .86rem var(--serif); }
-.language { display: flex; gap: 1px; border-radius: 99px; padding: 3px; background: #eae8df; }
-.language button { min-height: 30px; border: 0; border-radius: 99px; padding: 0 .56rem; background: transparent; color: var(--muted); font-size: .78rem; font-weight: 700; }
-.language button[aria-pressed=true] { color: var(--teal); background: var(--paper-light); box-shadow: 0 1px 2px #1c242018; }
 
 .button { min-height: 41px; border-radius: .55rem; padding: .55rem 1rem; border: 0; display: inline-flex; align-items: center; justify-content: center; gap: .55rem; text-decoration: none; font-weight: 700; font-size: .94rem; line-height: 1.3; }
 .button.primary { color: white; background: var(--teal); }
@@ -120,6 +117,9 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .mode-switch { border-radius: .6rem; padding: .19rem; background: #ebe8df; }
 .mode-switch button, .scenario-pick button { border: 0; border-radius: .45rem; background: transparent; color: var(--muted); min-height: 33px; padding: .3rem .65rem; font-size: .81rem; font-weight: 650; }
 .mode-switch button[aria-pressed=true] { background: var(--teal); color: white; }
+.model-picker { display: inline-flex; align-items: center; gap: .45rem; min-width: 0; color: var(--muted); font-size: .81rem; font-weight: 650; }
+.model-picker select { min-width: 0; min-height: 33px; border: 1px solid var(--rule); border-radius: .45rem; padding: .3rem .55rem; background: var(--paper-light); color: var(--ink); }
+.model-picker select:disabled { opacity: .65; }
 .scenario-pick { border-left: 1px solid var(--rule); padding-left: .74rem; }
 .scenario-pick button:hover, .scenario-pick button[aria-pressed=true] { color: var(--teal-darker); background: #e9e9df; }
 .scenario-pick button[data-action=explore][aria-pressed=true] { background: transparent; box-shadow: inset 0 -1px var(--teal); border-radius: 0; }
@@ -151,15 +151,16 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
 .bob .chat-empty .avatar { background: var(--paper-light); }
 .chat-empty p { font-size: .88rem; max-width: 26ch; }
 .chat-message { display: flex; flex-direction: column; align-items: flex-start; margin-bottom: 1rem; }
-.chat-message.from-owner { align-items: flex-end; }
+.chat-message.from-owner, .chat-message.from-peer { align-items: flex-end; }
 .message-meta { color: var(--muted); font-size: .71rem; display: flex; gap: .65rem; align-items: baseline; padding: 0 .15rem .22rem; }
 .message-meta strong { color: var(--role-ink); font-weight: 700; }
 .bubble { max-width: min(94%, 54ch); border-radius: .9rem .9rem .9rem .27rem; background: var(--role-soft); padding: .68rem .83rem; overflow-wrap: anywhere; font-size: .93rem; }
 .bob .bubble { background: var(--paper-light); }
-.from-owner .bubble { border-radius: .9rem .9rem .27rem .9rem; background: #eeece4; }
+.from-owner .bubble, .from-peer .bubble { border-radius: .9rem .9rem .27rem .9rem; }
+.from-owner .bubble { background: #eeece4; }
 .bob .from-owner .bubble { background: #dce4d5; }
 .chat-approval .bubble { background: var(--amber-soft); }
-.peer-request .bubble { border-inline-start: 2px solid var(--role-color); }
+.from-peer .bubble { border-inline-end: 2px solid var(--role-color); }
 .bubble p { white-space: pre-wrap; }
 .bubble strong + p { margin-top: .25rem; }
 .inquiry-skills { margin-block: .45rem; padding-inline-start: 1.1rem; }
@@ -358,7 +359,6 @@ pre { max-width: 100%; overflow: auto; white-space: pre-wrap; overflow-wrap: any
   .masthead-link { font-size: .75rem; }
   .bob-entry span { display: none; }
   .brand { font-size: 1.19rem; gap: .35rem; }
-  .language button { padding-inline: .38rem; }
   .landing-grid { gap: .96rem; }
   .landing-lead h1 { font-size: clamp(2.34rem, 10vw, 3.35rem); }
   .architecture { grid-template-columns: minmax(0,1fr) 34px minmax(0,1fr); }

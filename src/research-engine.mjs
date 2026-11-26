@@ -14,6 +14,7 @@ import { normalizeResearchTimeWindow, researchIntervalMinutes, researchScheduleS
 import { loadWorkspaceSkillActions } from './workspace-skill-actions.mjs';
 import { collaborationParticipants, collaborationParticipantInstructions } from './research-participants.mjs';
 import { collaborationMessageFor, collaborationOwnerInputFor } from './research-message-context.mjs';
+import { defaultHermesModel, hermesModelRoute } from './hermes-model-choice.mjs';
 
 const clone = value => structuredClone(value);
 const other = role => role === 'Alice' ? 'Bob' : 'Alice';
@@ -27,6 +28,8 @@ const finished = ['completed', 'partial', 'cancelled'];
 const hasText = fields => Object.values(fields ?? {}).some(value => typeof value === 'string' && value.trim());
 const latestAvailability = (messages, role) => messages.findLast(message =>
   message.from === role && message.resourceId === 'availability' && Array.isArray(message.payload?.slots));
+const pendingMappingReviews = (task, role) => (task.proposals ?? []).filter(proposal => proposal.from === other(role) && proposal.status === 'proposed')
+  .map(proposal => ({ proposalId: proposal.id, from: proposal.from }));
 const reservationOrganizer = task => task.type === 'prepare_discussion' && !task.origin ? 'Alice' : task.initiator;
 const purpose = 'academic_coordination';
 const activityDetails = value => {
@@ -216,7 +219,7 @@ export class ResearchEngine {
       }
       w.policyCandidates ??= { Alice: [], Bob: [] };
       w.activity ??= [];
-      for (const task of w.tasks) if (task.status === 'running') { task.status = 'paused'; task.error = '服务重启；请恢复任务，先核验已有操作回执。'; }
+      for (const task of w.tasks) if (task.status === 'running') { task.status = 'paused'; task.error = 'The service restarted. Resume the task to verify its existing receipts.'; }
       for (const task of w.tasks) for (const role of ROLE_NAMES) if (task.nativeRuns?.[role] && task.nativeRuns[role].status !== 'settled') this.blockedRoles.add(role);
       let settledSchedule = false;
       for (const task of w.tasks) if (this.settleEmptyNativeSchedule(w, task)) settledSchedule = true;
@@ -229,7 +232,7 @@ export class ResearchEngine {
         for (const w of this.workspaces.values()) for (const task of w.tasks) if (task.nativeRuns?.[role]?.status !== 'settled' && task.nativeRuns?.[role]) {
           if (finished.includes(task.status)) continue;
           task.status = 'paused';
-          task.error = `${error.code ?? 'HERMES_RUN_UNSETTLED'}: 尚未确认重启前的原生运行已结束。`; await this.save(w);
+          task.error = `${error.code ?? 'HERMES_RUN_UNSETTLED'}: The native run from before the restart is still unconfirmed.`; await this.save(w);
         }
       }
     }
@@ -417,11 +420,21 @@ export class ResearchEngine {
     return { ...profile, skills: profile.skills.filter(skill => installed.has(skill.id)),
       ...(profile.publishedSkillIds === undefined ? {} : { publishedSkillIds: profile.publishedSkillIds.filter(id => installed.has(id)) }) };
   }
+  async changeModel(w, model, chatBusy) {
+    hermesModelRoute(model);
+    await this.lock(w, async () => {
+      requireThat(!w.endedAt, 'RESEARCH_ENDED', 'Start a new experience to choose a model.', 409);
+      requireThat(!chatBusy() && !w.tasks.some(task => ['running', 'needs_owner'].includes(task.status)),
+        'RESEARCH_MODEL_BUSY', 'Wait for the current chat or collaboration to finish.', 409);
+      w.model = model;
+      await this.save(w);
+    });
+  }
   view(w, role) {
     const own = clone(this.activeProfile(w, role));
     const visibleTasks = w.tasks.filter(task => this.taskVisible(task, role));
     const sharedTask = visibleTasks.findLast(task => task.type !== 'research_work');
-    return { workspaceId: w.id, projectId: w.projectId, owner: role, createdAt: w.createdAt, profile: own,
+    return { workspaceId: w.id, projectId: w.projectId, owner: role, createdAt: w.createdAt, model: w.model ?? defaultHermesModel, profile: own,
       peer: this.peerView(w, sharedTask, role), conference: clone(w.conference),
       workspace: { role, seed: clone(own.seed), manifest: clone(w.seedManifests?.[role] ?? null),
         seedPath: `workspaces/${role.toLowerCase()}`, runtimePath: `runs/${w.id}/${role.toLowerCase()}`,
@@ -437,6 +450,8 @@ export class ResearchEngine {
   async start(id, input = {}, initiator = 'Alice') {
     const w = this.get(id); const type = input.type; const mode = input.mode ?? 'controlled';
     const { locale, origin, requireReservation } = input;
+    const admittedModel = origin ? input.modelId : undefined;
+    hermesModelRoute(admittedModel);
     requireThat(ROLE_NAMES.includes(initiator), 'RESEARCH_ROLE', 'Invalid agent role.');
     requireThat(TASKS.includes(type) || ['research_work', 'general', INQUIRY].includes(type), 'RESEARCH_TASK_TYPE', 'Choose a supported collaboration task.');
     requireThat(['controlled', 'native'].includes(mode) && (mode !== 'native' || this.nativeClient), 'RESEARCH_MODE', 'Native Hermes is not configured.', 409);
@@ -462,7 +477,8 @@ export class ResearchEngine {
     // Use the requested window in the idempotency hash. A replay of a relative
     // week after midnight or restart must return the originally resolved dates.
     const admissionHash = origin ? hashPayload({ type, mode, command: command.trim(), objective: objective ?? null, locale: locale ?? null,
-      durationMinutes, timeWindow: input.timeWindow ?? null, ...(requireReservation === undefined ? {} : { requireReservation }) }) : null;
+      durationMinutes, timeWindow: input.timeWindow ?? null, ...(admittedModel ? { modelId: admittedModel } : {}),
+      ...(requireReservation === undefined ? {} : { requireReservation }) }) : null;
     if (type === 'research_work') requireThat(mode === 'native' && typeof input.goal === 'string' && input.goal.trim().length > 0 && input.goal.length <= 4000, 'RESEARCH_GOAL', 'A native research task needs a bounded owner goal.');
     const t = await this.lock(w, async () => {
       requireThat(!w.endedAt && !this.closed, 'RESEARCH_ENDED', 'Start a new identity to begin another experience.', 409);
@@ -482,7 +498,9 @@ export class ResearchEngine {
       if (mode === 'native') for (const role of type === INQUIRY ? [other(initiator)] : type === 'research_work' ? [initiator] : ROLE_NAMES) {
         if (this.blockedRoles.has(role)) await this.recoverRole(role);
       }
+      const modelId = mode === 'native' ? admittedModel ?? w.model : undefined;
       const t = { id: randomUUID(), type, mode, initiator, ownerGoal: command.trim(), ...(locale ? { locale } : {}),
+        ...(modelId ? { modelId } : {}),
         ...(origin ? { origin: { kind: 'agent', role: initiator, requestId: origin.requestId }, admissionHash } : {}),
         ...(origin && type === 'general' ? { boundedGeneral: true } : {}),
         ...(requireReservation === undefined ? {} : { requireReservation }),
@@ -897,6 +915,10 @@ export class ResearchEngine {
   }
   async tool(id, taskId, role, name, args = {}) {
     const w = this.get(id); requireThat(ROLE_NAMES.includes(role), 'RESEARCH_ROLE', 'Invalid agent role.');
+    if (name === 'peer_request') {
+      // Hermes may emit empty strings for optional tool arguments.
+      args = Object.fromEntries(Object.entries(args).filter(([field, value]) => value !== '' || !['kind', 'resourceId'].includes(field)));
+    }
     return this.lock(w, async () => {
       const t = this.task(w, taskId);
       requireThat(t.type !== 'research_work' || t.initiator === role, 'RESEARCH_PRIVATE_TASK', 'This research task belongs to the other owner.', 403);
@@ -1119,7 +1141,7 @@ export class ResearchEngine {
         requireThat(t.mode === 'native' && t.type !== 'research_work', 'RESEARCH_COLLABORATION_SCOPE',
           'Use this follow-up only in an active native collaboration.', 403);
         requireThat(Object.keys(args).every(key => ['resourceId', 'recipient'].includes(key)) && typeof args.resourceId === 'string',
-          'PEER_REQUEST', 'Choose one owned request draft.');
+          'PEER_REQUEST', 'For a prepared request, pass resourceId for your authorized brief and optionally recipient. Use kind for a generic request.');
         const draft = w.artifacts.find(artifact => artifact.id === args.resourceId && artifact.owner === role && artifact.taskId === t.id);
         requireThat(draft?.kind === 'brief' && draft.fields.request?.trim(),
           'RESEARCH_COLLABORATION_DRAFT', 'Create a private brief with a request field and obtain authorization for that field.');
@@ -1156,7 +1178,13 @@ export class ResearchEngine {
       t.wakeRoles[other(role)] = true; return proposal;
     }
     if (name === 'alignment_accept') {
-      const proposal = t.proposals.find(p => p.id === args.proposalId); requireThat(proposal && proposal.from !== role, 'RESEARCH_MAPPING_PEER', 'The paired agent must review a proposal.');
+      const proposal = t.proposals.find(p => p.id === args.proposalId);
+      if (!proposal || proposal.from === role) {
+        const reviews = pendingMappingReviews(t, role);
+        throw new AppError('RESEARCH_MAPPING_PEER', reviews.length
+          ? `Use an incoming proposal ID from task_status.pendingMappingReviews: ${reviews.map(review => review.proposalId).join(', ')}.`
+          : 'Wait for a proposal from the paired agent. Incoming proposals appear in task_status.pendingMappingReviews.');
+      }
       requireThat(['accept', 'reject'].includes(args.decision), 'RESEARCH_MAPPING_REVIEW', 'Explicitly accept or reject the proposal after reviewing the received definitions.');
       const definitions = this.sharedDefinitions(w, t, role);
       requireThat(proposal.mappings.every(mapping => mapping.ontologyHashes[role] === definitions.own.hash
@@ -1208,7 +1236,7 @@ export class ResearchEngine {
         const summary = check.status === 'allowed'
           ? `This exact action is allowed by ${check.basisKind} ${check.basisId}. Nothing has been sent or submitted by this check.`
           : check.status === 'denied' ? 'This exact action is denied by the current rules. Do not execute it.'
-            : 'This exact action requires an owner decision before execution. Checking does not submit an approval request.';
+            : 'This exact action requires an owner decision. If the task needs it, call authorization_request with the same action, resource, recipient and fields.';
         return { ...check, summary, sourceRef: check.basisId ?? null, intent };
       }
       if (t.type === INQUIRY && ['allowed', 'denied'].includes(check.status)) return { status: check.status, reason: check.reason, sourceRef: check.basisId ?? null };
@@ -1333,7 +1361,9 @@ export class ResearchEngine {
             inspect: 'The full received definitions or skills are available through peer_describe.' } : message));
       const skillActions = this.taskSkillActions(w, t, role);
       const resultContract = this.resultContract(w, t, role);
-      const scoped = { task, participants, ...(ownerInput ? { ownerInput } : {}), requests, received, ...(resultContract ? { resultContract } : {}),
+      const scoped = { ...(resultContract ? { resultContract } : {}),
+        ...(t.type === 'select_presentation' || task.proposals.length ? { pendingMappingReviews: pendingMappingReviews(t, role) } : {}),
+        task, participants, ...(ownerInput ? { ownerInput } : {}), requests, received,
         pending: this.ledger(w, role).pendingRequests().filter(request => request.intent.taskId === t.id),
         authorizationDecisions: this.ledger(w, role).list().requests.filter(r => r.intent.taskId === t.id && r.status !== 'pending'),
         artifacts: w.artifacts.filter(a => a.owner === role && a.taskId === t.id), ...(skillActions.length ? { skillActions } : {}) };
@@ -1399,7 +1429,7 @@ export class ResearchEngine {
     });
     if (this.blockedRoles.has(role) && !finished.includes(t.status)) {
       try { await this.recoverRole(role); }
-      catch (error) { const task = this.task(w, this.ledger(w, role).getRequest(requestId).intent.taskId); task.status = 'paused'; task.error = `${error.code ?? 'HERMES_RUN_UNSETTLED'}: 许可已保存，等待核验之前的原生运行。`; await this.save(w); }
+      catch (error) { const task = this.task(w, this.ledger(w, role).getRequest(requestId).intent.taskId); task.status = 'paused'; task.error = `${error.code ?? 'HERMES_RUN_UNSETTLED'}: The decision was saved. The previous native run awaits verification.`; await this.save(w); }
     }
     if (finished.includes(t.status)) this.stopAtCheckpoint(w, t, role, 'verified_task_finished');
     else if (t.mode === 'controlled' && t.status === 'running') await this.drive(w, t);
@@ -1531,13 +1561,13 @@ export class ResearchEngine {
             if (out.status === 'needs_approval') { await this.flush(w); await this.save(w); return; }
           }
           let agenda = w.artifacts.find(a => a.taskId === t.id && a.kind === 'agenda');
-          if (!agenda) agenda = await this.toolUnlocked(w, t, 'Bob', 'artifact_prepare', { kind: 'agenda', title: '可理解、可控的 Agent 语义协作',
-            fields: { topic: '语义映射的依据与人的控制', agenda: '研究问题与方法概述；映射审阅交互；后续合作问题' },
+          if (!agenda) agenda = await this.toolUnlocked(w, t, 'Bob', 'artifact_prepare', { kind: 'agenda', title: 'Understandable and controllable semantic collaboration between agents',
+            fields: { topic: 'Evidence for semantic mappings and human control', agenda: 'Review the research questions and methods, discuss the mapping review interface, and identify follow-up questions.' },
             sourceRefs: w.messages.filter(m => m.taskId === t.id && m.to === 'Bob').map(m => m.id) });
           // The organizer prepares the final form using public topic information; restricted excerpts are not copied into it.
           let form = w.artifacts.find(a => a.taskId === t.id && a.kind === 'reservation');
-          if (!form) form = await this.toolUnlocked(w, t, 'Alice', 'artifact_prepare', { kind: 'reservation', title: '会后专题讨论场地预约',
-            fields: { title: 'Agent 语义协作专题讨论', day: 'Thu', time: '15:00–15:30', attendees: '8', agenda: '语义映射方法与人机交互设计交流' },
+          if (!form) form = await this.toolUnlocked(w, t, 'Alice', 'artifact_prepare', { kind: 'reservation', title: 'Room reservation for the post-conference discussion',
+            fields: { title: 'Research discussion on semantic collaboration between agents', day: 'Thu', time: '15:00–15:30', attendees: '8', agenda: 'Discuss semantic mapping methods and human-computer interaction design.' },
             sourceRefs: w.profiles.Alice.materials.filter(m => m.visibility === 'public').map(m => m.id) });
           const venue = w.conference.venues.find(v => v.capacity >= 8) ?? w.conference.venues[0];
           const out = await this.controlledAction(w, t, 'Alice', 'reservation.submit', { resourceId: form.id, venueId: venue.id });
@@ -1545,7 +1575,7 @@ export class ResearchEngine {
         }
         this.reconcile(w, t);
         if (t.type === 'select_presentation' && !t.mappings.length && t.status === 'running') {
-          t.status = 'paused'; t.error = '已交换定义，尚未形成双方接受的对应关系。请继续审阅和协商。';
+          t.status = 'paused'; t.error = 'Both agents exchanged definitions. Resume to continue reviewing the proposed correspondences.';
         }
         await this.flush(w); await this.save(w);
       } catch (error) { t.status = 'paused'; t.error = `${error.code ?? 'RESEARCH_FAILURE'}: ${error.message}`; await this.save(w); throw error; }
@@ -1561,7 +1591,8 @@ export class ResearchEngine {
     let adopted = false;
     for (const w of this.workspaces.values()) for (const task of w.tasks) {
       const record = task.nativeRuns?.[role]; if (!record || record.status === 'settled') continue;
-      const result = await this.nativeClient.reconcile({ role, workspaceId: w.id, sessionId: record.sessionId, runId: record.runId, requestId: record.requestId, input: record.input, instructions: record.instructions });
+      const result = await this.nativeClient.reconcile({ role, workspaceId: w.id, sessionId: record.sessionId, runId: record.runId, requestId: record.requestId, input: record.input, instructions: record.instructions,
+        ...(record.modelId ? { modelId: record.modelId } : {}) });
       requireThat(result?.settled === true, 'HERMES_RUN_UNSETTLED', 'The interrupted native run has not been confirmed stopped.', 409);
       record.status = 'settled'; record.reconciledAt = new Date().toISOString(); adopted = true; await this.save(w);
     }
@@ -1600,7 +1631,7 @@ export class ResearchEngine {
     if (['completed', 'partial'].includes(task.status)) this.stopAtCheckpoint(w, task, assignment.role, 'verified_task_finished');
     else if (result.status === 'pending' && (['authorization_request', 'authorization_propose_policy'].includes(input.name)
       || task.type === INQUIRY && input.name === 'peer_send')) {
-      task.checkpoints[assignment.role] = { status: 'needs_owner', requestId: result.id, summary: '已保存具体请求，等待主人决定。', at: new Date().toISOString() };
+      task.checkpoints[assignment.role] = { status: 'needs_owner', requestId: result.id, summary: 'The exact request was saved and awaits the owner’s decision.', at: new Date().toISOString() };
       await this.save(w); this.stopAtCheckpoint(w, task, assignment.role, 'owner_decision_required');
     } else if (input.name === 'task_checkpoint' && (['waiting_peer', 'needs_owner'].includes(result.status)
       || task.type === 'schedule' && assignment.role !== task.initiator && result.status === 'complete')) {
@@ -1621,7 +1652,7 @@ export class ResearchEngine {
   async runNative(w, t, role) {
     const assignmentId = randomUUID(); t.wakeRoles[role] = false; t.runCounts[role]++;
     const inquiry = t.type === INQUIRY;
-    if (t.runCounts[role] > (inquiry ? 3 : 12)) { t.status = 'paused'; t.error = '原生协作运行预算已用尽。'; await this.save(w); return; }
+    if (t.runCounts[role] > (inquiry ? 3 : 12)) { t.status = 'paused'; t.error = 'The native collaboration reached its run limit.'; await this.save(w); return; }
     this.assignments.set(role, { assignmentId, workspaceId: w.id, taskId: t.id, role, toolBudget: inquiry ? 8 : 64 });
     const controller = new AbortController(); this.controllers.set(assignmentId, controller);
     try {
@@ -1643,19 +1674,32 @@ export class ResearchEngine {
             ? ' When task_status.resultContract lists one or more candidates, choose one and pass that exact object to task_checkpoint with status "complete". Report the receipt-backed result directly. The time result alone needs no draft, agenda, calendar write, invitation or additional peer delivery.'
             : ' Your contribution is the availability requested by the initiator. Once it has a verified receipt and you have answered any outstanding request, use task_checkpoint with status "complete" and a short summary. The initiator confirms the choice.';
         }
+        if (t.type === 'select_presentation') {
+          effectiveInstructions += ' Check task_status.pendingMappingReviews for proposals addressed to you. Review the actual received definitions and copy the exact proposalId into alignment_accept. The receiving agent reviews each proposal.';
+          effectiveInstructions += role === t.initiator
+            ? ' When task_status.resultContract lists candidates, choose one and submit its exact {reportId} with task_checkpoint status "complete". Give the recommendation and its rationale in the checkpoint summary. A talk recommendation only needs this verified choice and a brief explanation.'
+            : ' The initiator records the recommendation. Once you have supplied the evidence and responded to any mapping review addressed to you, use task_checkpoint with status "complete" and a short summary.';
+        }
+        if (t.type === 'prepare_discussion' && t.origin) {
+          effectiveInstructions += role === t.initiator
+            ? ' To ask the peer for specific material, prepare your own brief with a request field, obtain its peer.send authorization, and call peer_request with just the brief resourceId. Cite the actual received message IDs in any sourced agenda, and submit both artifactId and operationId when the owner requested an agenda and a booking.'
+            : ' Read the latest signed messages addressed to you in task_status.received and task_status.requests, including any request field, to see the requested contribution. If only the opening is visible, use task_checkpoint with status "waiting_peer" while awaiting a specific request. Check authorization for the exact fields and use authorization_request when the policy calls for an owner decision.';
+        }
         if (resultContract?.candidates?.length) effectiveInstructions += ` Current verified candidates: ${JSON.stringify(resultContract.candidates)}. Choose by the owner's goal and submit the result now.`;
       }
       if (t.locale) effectiveInstructions += ` Write owner-facing explanations in ${t.locale === 'zh' ? 'Simplified Chinese' : 'English'}, unless your owner requests another language.`;
       t.nativeRuns ??= {}; t.nativeRuns[role] = { assignmentId, requestId: `research-${assignmentId}`, input, instructions: effectiveInstructions,
+        ...(t.modelId ? { modelId: t.modelId } : {}),
         runId: null, status: 'submitted', startedAt: new Date().toISOString() };
       await this.save(w);
       if (finished.includes(t.status)) return;
       const output = await this.nativeClient.run({ role, workspaceId: w.id, taskId: t.id, input, instructions: effectiveInstructions,
-        requestId: `research-${assignmentId}`, signal: controller.signal,
+        requestId: `research-${assignmentId}`, signal: controller.signal, ...(t.modelId ? { modelId: t.modelId } : {}),
         onAdmitted: async ({ runId, sessionId }) => { await this.lock(w, async () => { t.nativeRuns[role].runId = runId; t.nativeRuns[role].sessionId = sessionId ?? null; await this.save(w); }); } });
       await this.lock(w, async () => {
         w.events.push({ role, taskId: t.id, kind: 'native_run_completed', at: new Date().toISOString(), status: output.status ?? 'completed' });
-        this.activity(w, { taskId: t.id, role, kind: 'run', direction: 'local', from: role, to: 'controller', name: 'native_run', status: output.status ?? 'completed' });
+        this.activity(w, { taskId: t.id, role, kind: 'run', direction: 'local', from: role, to: 'controller', name: 'native_run', status: output.status ?? 'completed',
+          ...(output.runtime ? { details: { runtime: output.runtime } } : {}) });
         if (!inquiry && typeof output.output === 'string' && output.output.trim()) this.activity(w, { taskId: t.id, role, kind: 'response', direction: 'outgoing',
           from: role, to: `owner:${role}`, name: 'assistant_response', status: 'explanatory', text: output.output.slice(0, 12000) });
         this.reconcile(w, t); await this.save(w);
@@ -1685,7 +1729,7 @@ export class ResearchEngine {
       if (!this.closed && t.status === 'running' && !ROLE_NAMES.some(r => this.assignments.get(r)?.taskId === t.id && !this.blockedRoles.has(r))
         && !ROLE_NAMES.some(r => t.wakeRoles[r] && !this.blockedRoles.has(r))) {
         t.status = 'paused';
-        t.error ??= 'Agents 已结束本轮运行，但任务所需的交换或操作尚未完成；可查看记录后恢复。';
+        t.error ??= 'The agents finished this run. Review the recorded progress and resume the task to complete the remaining work.';
         await this.save(w);
       }
     }

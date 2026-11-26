@@ -59,7 +59,7 @@ try {
   await page.locator('#admin-open').click();
   await page.locator('#admin-pin').waitFor();
   assert.equal(await page.locator('#admin-dialog-body details[open]').count(), 0);
-  await page.screenshot({ path: resolve(artifacts, 'login-zh.png') });
+  await page.screenshot({ path: resolve(artifacts, 'login.png') });
   await page.locator('#admin-pin').fill('incorrect-pin');
   await page.locator('#admin-login-form button[type="submit"]').click();
   await page.locator('#admin-dialog-body [role="alert"]').waitFor();
@@ -78,7 +78,7 @@ try {
   for (const value of Object.values(pending.values)) assert.equal((await page.locator('.participant-main-flow').textContent()).includes(String(value)), false);
   assert.equal(await page.locator('[data-approval-decision="allow_round"]').isVisible(), false);
   for (const field of pending.fields) assert.equal(await page.locator('[data-approval-value-field="' + field + '"] .operator-exact-value').textContent(), String(pending.values[field]));
-  await page.screenshot({ path: resolve(artifacts, 'approval-zh.png') });
+  await page.screenshot({ path: resolve(artifacts, 'approval.png') });
   await page.locator('input[name="approval-field"][value="agenda"]').uncheck();
   assert.equal(await page.locator('[data-approval-value-field="agenda"] .operator-exact-value').isVisible(), true);
   await reveal(page.locator('#approval-max-uses'));
@@ -90,17 +90,13 @@ try {
   assert.equal(await page.locator('#approval-max-uses').inputValue(), '101');
   assert.equal(await page.locator('#approval-expiry').inputValue(), '7');
   assert.equal(await page.locator('[data-approval-value-field="agenda"] .operator-exact-value').textContent(), String(pending.values.agenda));
-  await page.locator('#language-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'en');
-  assert.equal(await page.locator('[data-approval-value-field="agenda"] .operator-exact-value').textContent(), String(pending.values.agenda));
-  await page.locator('#language-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   for (const width of [320, 736, 1280]) { await page.setViewportSize({ width, height: 900 }); await noOverflow(); }
   await page.keyboard.press('Escape'); await page.locator('#admin-dialog').waitFor({ state: 'hidden' });
   assert.deepEqual((await state()).receipts, before.receipts);
   assert.equal(await page.locator('[data-alice-received]').count(), 0);
   assert.equal(app.engine.approvals(before.session.id).find(approval => approval.id === pending.id).status, 'pending');
-  checked.push('Exact readable values stay visible when excluded; error preserves fields and grant limits; language, sizes and closing preserve pending request');
+  checked.push('Exact readable values stay visible when excluded; error preserves fields and grant limits; resizing and closing preserve the pending request');
   await act('admin_review').click(); await page.locator('[data-approval-decision="allow_once"]').waitFor();
   assert.equal(await page.locator('input[name="approval-field"][value="topic"]').isChecked(), true);
   assert.equal(await page.locator('input[name="approval-field"][value="agenda"]').isChecked(), false);
@@ -123,14 +119,14 @@ try {
   await aliceReceived.waitFor();
   assert.deepEqual(await aliceReceived.locator('dd').allTextContents(), [pending.values.topic]);
   assert.equal((await aliceReceived.textContent()).includes(pending.values.agenda), false);
-  await page.screenshot({ path: resolve(artifacts, 'alice-received-zh.png'), fullPage: true });
+  await page.screenshot({ path: resolve(artifacts, 'alice-received.png'), fullPage: true });
   checked.push('Pending, unknown and opposite-direction data never appear as received; one-time narrowing displays only the actual approved topic Alice received');
   await page.locator('[data-view="console"]').click();
   await consoleAction('pause').waitFor();
   assert.equal(await page.locator('#console-view details[open]').count(), 0);
   assert.equal(await consoleAction('disconnect_bob').isVisible(), false);
   for (const name of ['pause', 'approvals', 'reset', 'config']) assert.equal(await consoleAction(name).isVisible(), true);
-  await page.screenshot({ path: resolve(artifacts, 'console-zh.png') });
+  await page.screenshot({ path: resolve(artifacts, 'console.png') });
   await consoleAction('pause').click(); await consoleAction('resume').waitFor();
   assert.equal((await state()).session.paused, true);
   await reveal(consoleAction('retry'));
@@ -197,9 +193,9 @@ try {
 
   await page.locator('[data-view="research"]').click();
   await page.locator('.research-record-picker .empty').waitFor();
-  assert.match(await page.locator('.research-record-picker .empty').innerText(), /尚无研究记录/);
+  assert.match(await page.locator('.research-record-picker .empty').innerText(), /No research records yet/);
   assert.equal(await page.locator('[data-research-run]').count(), 0);
-  await page.screenshot({ path: resolve(artifacts, 'research-empty-zh.png'), fullPage: true });
+  await page.screenshot({ path: resolve(artifacts, 'research-empty.png'), fullPage: true });
   await page.locator('[data-view="participant"]').click(); await act('fresh').click();
   await page.locator('#start-consent').check();
   await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
@@ -244,7 +240,7 @@ try {
   await page.locator('[data-research-run="' + recorded.runs[0].runId + '"]').click();
   await page.locator('[data-trace-slider]').waitFor();
   assert.equal(await page.locator('[data-trace-move="-1"]').isDisabled(), true);
-  assert.equal((await page.locator('.research-flow-counts .alice-to-bob').innerText()).replace(/\s+/g, ' '), '已向 Bob 传递 0 次 →');
+  assert.equal((await page.locator('.research-flow-counts .alice-to-bob').innerText()).replace(/\s+/g, ' '), '0 to Bob →');
   await page.locator('[data-trace-latest]').click();
   assert.equal(await page.locator('[data-trace-move="1"]').isDisabled(), true);
   assert.equal(await page.locator('[data-trace-latest]').isDisabled(), true);
@@ -301,15 +297,7 @@ try {
     }
   }
   checked.push('Filters retain keyboard focus, empty combinations clear in one action, quality warnings appear, CSV/JSONL download actual records, and research fits both themes at 320/736/1280px');
-  await page.locator('#language-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'en');
   assert.equal(await page.locator('#research-view h2').innerText(), 'Research review');
-  const retainedStep = await page.locator('[data-trace-slider]').inputValue();
-  const retainedRun = await page.locator('[data-research-run][aria-pressed="true"]').getAttribute('data-research-run');
-  await page.locator('#language-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
-  assert.equal(await page.locator('[data-trace-slider]').inputValue(), retainedStep);
-  assert.equal(await page.locator('[data-research-run][aria-pressed="true"]').getAttribute('data-research-run'), retainedRun);
 
   const grantFixture = await app.engine.create({ mode: 'controlled', researchConsent: false });
   const grantSession = app.engine.get(grantFixture.state.session.id);
@@ -324,7 +312,7 @@ try {
   await consoleAction('approvals').click(); await page.locator('[data-approval-decision="allow_once"]').waitFor();
   await reveal(page.locator('#approval-max-uses'));
   await page.locator('#approval-max-uses').fill('2'); await page.locator('#approval-expiry').fill('5');
-  await page.screenshot({ path: resolve(artifacts, 'round-grant-zh.png') });
+  await page.screenshot({ path: resolve(artifacts, 'round-grant.png') });
   await page.locator('[data-approval-decision="allow_round"]').click(); await page.locator('#admin-dialog').waitFor({ state: 'hidden' });
   assert.equal(grantSession.grants[0].uses, 1); assert.equal(grantSession.grants[0].remaining, 1);
   assert.deepEqual(grantSession.receipts.bobToAlice.at(-1).values, grantApproval.values);

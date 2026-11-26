@@ -6,6 +6,7 @@ ARG DEMO_WORKSPACE_ROLE=alice
 COPY docker/hermes/config.yaml /opt/hermes/cli-config.yaml.example
 COPY docker/hermes/healthcheck.py /opt/hermes/demo-healthcheck.py
 COPY docker/hermes/configure-profile.py /opt/hermes/configure-demo-profile.py
+COPY docker/hermes/demo_codex_luna.py /opt/hermes/demo_codex_luna.py
 COPY docker/hermes/demo_skill_scope.py /opt/hermes/demo_skill_scope.py
 COPY docker/hermes/dashboard-forward.py /opt/hermes/demo-dashboard-forward.py
 COPY docker/hermes/research-tools.py /opt/demo-research/research-tools.py

@@ -142,6 +142,7 @@ services:
     environment:
       HERMES_HOME: /opt/data
       DEMO_KG_ROLE: Bob
+      KG_QUERY_TIMEOUT: "24"
       KG_CONSOLE_TOKEN_FILE: /opt/data/kg-console.token
       DEMO_KG_SERVICE_TOKEN_FILE: /opt/data/kg-service.token
       KG_STATIC_DIR: /app/static

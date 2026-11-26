@@ -5,7 +5,7 @@ import { renderOntologyHtml } from './ontology-ui.js';
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const array = value => Array.isArray(value) ? value : [];
 const contexts = new WeakMap();
-const dateLabel = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? String(value ?? '') : date.toLocaleString(); };
+const dateLabel = value => { const date = new Date(value); return Number.isNaN(date.getTime()) ? String(value ?? '') : date.toLocaleString('en-GB'); };
 const pretty = value => value === undefined ? '<p class="muted">Not recorded</p>' : '<pre>' + escapeHtml(JSON.stringify(value, null, 2)) + '</pre>';
 export const researchQualityLabel = value => Array.isArray(value) ? value.length ? value.map(item => String(item).replaceAll('_', ' ')).join(', ') : 'No quality flags' : typeof value === 'string' ? value : value?.status || value?.label || JSON.stringify(value ?? {});
 const eventData = event => event?.data && typeof event.data === 'object' ? event.data : event || {};

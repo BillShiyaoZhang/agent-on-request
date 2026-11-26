@@ -1,18 +1,21 @@
 import { authorizationHistory, conversationTimeline, describeActivity, describeAgentState, workspaceInventory } from './research-conversation.js';
+import { displayText } from './i18n.js';
 
 const root = document.getElementById('research-root');
 const notice = document.getElementById('research-notice');
 const params = new URLSearchParams(location.search);
 const readStorage = (storage, key) => { try { return JSON.parse(storage.getItem(key) ?? 'null'); } catch { return null; } };
 const store = (storage, key, value) => { try { storage.setItem(key, JSON.stringify(value)); } catch { /* The current tab still works without browser storage. */ } };
-const ui = { lang: readStorage(localStorage, 'research-language') ?? (navigator.language.startsWith('zh') ? 'zh' : 'en'),
-  tab: 'collaboration', mode: 'controlled', busy: false, state: null, catalog: null, meta: null, query: '', queryResult: null, goal: '',
+const locale = 'en';
+const ui = { tab: 'collaboration', mode: 'controlled', busy: false, state: null, catalog: null, meta: null, query: '', queryResult: null, goal: '',
   command: '', commandType: 'auto', conversationTaskId: null,
   policyEffect: 'allow', policyResource: 'availability', selections: new Map(), openDetails: new Set(),
   workspaceId: params.get('workspace'), owner: params.get('owner') === 'Bob' ? 'Bob' : 'Alice', token: null, pin: '', access: false };
-const T = (zh, en) => ui.lang === 'zh' ? zh : en;
+const T = (_, en) => en;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pretty = value => esc(JSON.stringify(value, null, 2) ?? '');
+const displayContent = value => displayText(value, 'en');
+const prettyContent = value => esc(JSON.stringify(value, (_, item) => typeof item === 'string' ? displayContent(item) : item, 2) ?? '');
 const contentVersion = value => { let hash = 2166136261; for (const char of JSON.stringify(value) ?? '') hash = Math.imul(hash ^ char.charCodeAt(0), 16777619); return (hash >>> 0).toString(36); };
 const suffix = value => String(value ?? '').split(':').at(-1);
 const statusLabel = value => ({ running: T('协作进行中', 'Working'), needs_owner: T('等待主人决定', 'Owner decision needed'),
@@ -28,7 +31,7 @@ const taskTitle = type => ({ schedule: T('约一次学术讨论', 'Find a discus
 const actionTitle = action => action === 'reservation.submit' ? T('提交场地预约', 'Submit a venue reservation') : T('向对方分享资料', 'Share information with the peer');
 const purposeTitle = value => value === 'academic_coordination' ? T('学术交流与协作', 'Academic coordination') : value;
 const resourceTitle = value => ({ availability: T('约见所需忙闲', 'Scoped availability'), 'report-interests': T('报告兴趣', 'Presentation interests'), public: T('主人确认公开的资料', 'Owner-confirmed public materials') }[value] ?? value);
-const timeText = value => value ? new Date(value).toLocaleString(ui.lang === 'zh' ? 'zh-CN' : 'en-GB', { timeZone: 'Asia/Shanghai', hour12: false }) : T('直到撤销', 'Until revoked');
+const timeText = value => value ? new Date(value).toLocaleString('en-GB', { timeZone: 'Asia/Shanghai', hour12: false }) : 'Until revoked';
 const base = () => `/api/research/workspaces/${encodeURIComponent(ui.workspaceId)}`;
 const credentialKey = () => `research-owner:${ui.workspaceId}:${ui.owner}`;
 const currentTask = () => ui.state?.tasks?.at(-1);
@@ -52,24 +55,19 @@ function details(id, title, body, open = false) {
 }
 function captureDetails() { root.querySelectorAll('details[data-detail]').forEach(element => { if (element.open) ui.openDetails.add(element.dataset.detail); else ui.openDetails.delete(element.dataset.detail); }); }
 function render(force = false) {
-  document.documentElement.lang = ui.lang === 'zh' ? 'zh-CN' : 'en';
-  document.getElementById('research-language').textContent = ui.lang === 'zh' ? 'English' : '中文';
-  document.getElementById('page-subtitle').textContent = T('跨领域研究协作', 'Cross-domain research collaboration');
-  document.getElementById('console-link').textContent = T('控制台', 'Operator console');
-  document.getElementById('research-footer').textContent = T('全部人物、研究资料、日程与预约服务均为虚构数据。', 'All people, research materials, calendars and reservation services are fictional.');
   const focused = root.contains(document.activeElement) ? document.activeElement : null;
   if (!force && focused?.matches('select,input[type="checkbox"]')) return;
   const focus = focused?.id ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd }
     : focused?.matches('summary') && focused.parentElement.dataset.detail ? { detail: focused.parentElement.dataset.detail } : null;
   const scroll = new Map([...root.querySelectorAll('[data-chat-scroll]')].map(element => [element.dataset.chatScroll,
-    { element, lang: element.dataset.renderLang, top: element.scrollTop, atEnd: element.scrollHeight - element.clientHeight - element.scrollTop < 64 }]));
+    { element, top: element.scrollTop, atEnd: element.scrollHeight - element.clientHeight - element.scrollTop < 64 }]));
   captureDetails();
   if (ui.access) { root.innerHTML = accessView(); return; }
   if (!ui.state) { root.innerHTML = welcomeView(); return; }
   root.innerHTML = workspaceView();
   root.querySelectorAll('[data-chat-scroll]').forEach(element => {
     const previous = scroll.get(element.dataset.chatScroll);
-    if (previous?.lang === ui.lang) {
+    if (previous) {
       const existing = new Map([...previous.element.children].filter(entry => entry.dataset.activity).map(entry => [entry.dataset.activity, entry]));
       const next = [...element.children].map(entry => {
         const saved = existing.get(entry.dataset.activity);
@@ -166,7 +164,7 @@ function activityTitle(entry) {
     message: T('协作消息', 'Collaboration message'), approval: T('主人授权', 'Owner authorization'), checkpoint: T('任务进度', 'Task checkpoint'),
     result: T('向主人汇报核验结果', 'Report verified result to owner'), response: T('Agent 给主人的回复', 'Agent reply to owner'), run: T('Agent 运行状态', 'Agent run status') })[entry.kind] ?? entry.name ?? entry.kind;
 }
-const activityTime = value => value ? new Date(value).toLocaleTimeString(ui.lang === 'zh' ? 'zh-CN' : 'en-GB', { timeZone: 'Asia/Shanghai', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+const activityTime = value => value ? new Date(value).toLocaleTimeString('en-GB', { timeZone: 'Asia/Shanghai', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
 const workStatus = value => ({ running: T('进行中', 'Working'), completed: T('已完成', 'Complete'), failed: T('含错误记录', 'Contains an error'), waiting_peer: T('等待合作方', 'Waiting for peer'), needs_owner: T('等待授权', 'Awaiting approval'), paused: T('已暂停', 'Paused'), recorded: T('已记录', 'Recorded') })[value] ?? statusLabel(value);
 function elapsedText(milliseconds) {
   if (!Number.isFinite(milliseconds) || milliseconds < 0) return '';
@@ -196,7 +194,7 @@ function stepRecords(entries) {
   const seen = new Set();
   return entries.map(entry => {
     if (entry.kind === 'tool') { const key = entry.callId ?? entry.id; if (seen.has(key)) return ''; seen.add(key); return toolCallView(tools.get(key)); }
-    const narrative = describeActivity(entry, { lang: ui.lang, task: ui.state.tasks.find(task => task.id === entry.taskId), conference: ui.state.conference });
+    const narrative = describeActivity(entry, { lang: locale, task: ui.state.tasks.find(task => task.id === entry.taskId), conference: ui.state.conference });
     return `<div class="research-step-record kind-${esc(entry.kind)}"><div class="research-step-record-heading"><span>${esc(narrative.title)}</span><time datetime="${esc(entry.at)}">${esc(activityTime(entry.at))}</time></div>${narrative.body ? `<p>${esc(narrative.body)}</p>` : ''}${entry.redacted || entry.detailsOmitted ? `<small>${T('本地记录的内容仅该 agent 的主人可见。', 'Local record contents are visible only to this agent’s owner.')}</small>` : ''}</div>`;
   }).join('');
 }
@@ -204,20 +202,20 @@ function workStepView(step) {
   const duration = elapsedText(step.durationMs);
   const icon = ({ running: '◌', failed: '!', completed: '✓', needs_owner: '!', waiting_peer: '↔', paused: 'Ⅱ', recorded: '·' })[step.status] ?? '·';
   const title = `<span class="research-work-icon" aria-hidden="true">${icon}</span><span class="research-work-heading"><strong>${esc(step.title)}</strong><span class="research-work-meta"><span class="research-work-status">${esc(workStatus(step.status))}</span><span>${step.toolCallCount} ${T('次工具调用', 'tool calls')}</span>${duration ? `<span>${esc(duration)}</span>` : ''}</span></span><span class="research-work-chevron" aria-hidden="true">›</span>`;
-  return `<div class="research-work-step status-${esc(step.status)}" data-activity="${esc(step.id)}" data-version="${contentVersion([ui.lang, step])}">${details(`work-${step.id}`, title,
+  return `<div class="research-work-step status-${esc(step.status)}" data-activity="${esc(step.id)}" data-version="${contentVersion(step)}">${details(`work-${step.id}`, title,
     `<div class="research-work-body">${step.summary ? `<p class="research-work-summary"><span>${T('进度摘要', 'Progress summary')}</span>${esc(step.summary)}</p>` : ''}<div class="research-work-records">${stepRecords(step.entries)}</div></div>`)}</div>`;
 }
 function activityView(entry, direction = entry.direction ?? 'local') {
   const authorization = authorizationHistory(entry, { entries: ui.state.activity, authorizations: ui.state.authorizations,
     policyCandidates: ui.state.policyCandidates, owner: ui.owner });
-  const narrative = describeActivity(entry, { lang: ui.lang, task: ui.state.tasks.find(task => task.id === entry.taskId), conference: ui.state.conference, authorization });
+  const narrative = describeActivity(entry, { lang: locale, task: ui.state.tasks.find(task => task.id === entry.taskId), conference: ui.state.conference, authorization });
   const route = entry.from && entry.to ? `${endpointTitle(entry.from)} → ${endpointTitle(entry.to)}` : endpointTitle(entry.to ?? entry.from);
   const audience = direction === 'outgoing' ? `${T('发给', 'To')} ${endpointTitle(entry.to ?? `owner:${entry.role}`)}`
     : direction === 'incoming' ? `${T('来自', 'From')} ${endpointTitle(entry.from ?? `owner:${entry.role}`)}` : T('进展更新', 'Progress update');
   const awaiting = authorization?.isRequest && authorization.status === 'pending';
   const decisionId = awaiting && entry.role === ui.owner ? entry.requestId ?? entry.details?.id : null;
   const resolved = authorization && authorization.status !== 'pending';
-  return `<article class="research-chat-entry research-audience-message ${esc(direction)} kind-${esc(entry.kind)} ${awaiting ? 'requires-owner-decision' : ''}" data-activity="${esc(entry.id)}" data-version="${contentVersion([ui.lang, entry, direction, narrative, authorization])}">
+  return `<article class="research-chat-entry research-audience-message ${esc(direction)} kind-${esc(entry.kind)} ${awaiting ? 'requires-owner-decision' : ''}" data-activity="${esc(entry.id)}" data-version="${contentVersion([entry, direction, narrative, authorization])}">
     <div class="research-chat-meta"><span class="research-recipient ${awaiting ? 'requires-approval' : ''}">${esc(audience)}</span><time datetime="${esc(entry.at)}">${esc(activityTime(entry.at))}</time></div>
     <strong class="research-chat-title">${esc(narrative.title)}</strong>
     ${resolved ? `<span class="tag research-approval-status ${authorization.status === 'approved' ? 'good' : ''}">${esc(statusLabel(authorization.status))}</span>` : ''}
@@ -237,7 +235,7 @@ function approvalHistoryView(entry, history) {
       ${intent ? `<p>${T('接收方', 'Recipient')}: ${esc(intent.recipient === 'conference-reservations' ? T('会议场地预约服务', 'Conference reservation service') : intent.recipient)} · ${T('用途', 'Purpose')}: ${esc(purposeTitle(intent.purpose))}</p>
         <dl class="definition-list">${(intent.fields ?? []).map(field => `<dt>${esc(reviewFieldLabel(field))}</dt><dd class="research-review-value">${esc(reviewValue(intent.values?.[field]))}</dd>`).join('')}</dl>` : `<pre>${pretty(request.policy)}</pre>`}
       <h4>${T('主人决定', 'Owner decision')}</h4><p><strong>${esc(statusLabel(history.status))}</strong>${decision?.at ? ` · ${esc(timeText(decision.at))}` : ''}</p>
-      ${history.status === 'denied' ? `<p>${T('这次请求未获许可。', 'No permission was granted for this request.')}</p>` : history.status === 'approved' ? `<p>${intent ? `${T('批准范围', 'Approved scope')}: ${esc(allowedFields.map(reviewFieldLabel).join(ui.lang === 'zh' ? '、' : ', '))}` : T('主人已确认这条长期规则。', 'The owner confirmed this standing rule.')}</p>` : ''}
+      ${history.status === 'denied' ? `<p>${T('这次请求未获许可。', 'No permission was granted for this request.')}</p>` : history.status === 'approved' ? `<p>${intent ? `${T('批准范围', 'Approved scope')}: ${esc(allowedFields.map(reviewFieldLabel).join(", "))}` : T('主人已确认这条长期规则。', 'The owner confirmed this standing rule.')}</p>` : ''}
       ${details(`approval-history-proof-${entry.id}`, T('请求版本与原始记录', 'Request version and original records'), `<pre>${pretty({ requestId: history.requestId, revision: history.revision, request, decision })}</pre>`)}
     </div>`);
 }
@@ -248,12 +246,12 @@ function commandComposer(active) {
 function agentConversation(role, task, active) {
   const entries = (ui.state.activity ?? []).filter(entry => entry.role === role && (!task || entry.taskId === task.id)).slice().sort((a, b) => a.sequence - b.sequence);
   const own = ui.owner === role;
-  const timeline = conversationTimeline(entries, { role, task, lang: ui.lang, conference: ui.state.conference });
-  const progress = describeAgentState({ role, task, entries: (ui.state.activity ?? []).filter(entry => entry.taskId === task?.id), owner: ui.owner, requests: ui.state.authorizations?.requests ?? [], policyCandidates: ui.state.policyCandidates ?? [], lang: ui.lang });
+  const timeline = conversationTimeline(entries, { role, task, lang: locale, conference: ui.state.conference });
+  const progress = describeAgentState({ role, task, entries: (ui.state.activity ?? []).filter(entry => entry.taskId === task?.id), owner: ui.owner, requests: ui.state.authorizations?.requests ?? [], policyCandidates: ui.state.policyCandidates ?? [], lang: locale });
   const decisionId = own && progress.requestIds.length ? `approval-${progress.requestIds[0]}` : null;
   return `<section class="panel research-chat-panel ${role === 'Bob' ? 'bob' : 'alice'}" aria-labelledby="agent-${role}-heading"><header class="research-chat-header"><div class="research-agent-avatar" aria-hidden="true">${role === 'Alice' ? 'A' : 'B'}</div><div><h3 id="agent-${role}-heading">${role} <span>agent ${role === 'Alice' ? 'A' : 'B'}</span></h3><small>${role === 'Alice' ? T('知识图谱与语义技术', 'Knowledge graphs & semantics') : T('人机交互', 'Human–computer interaction')}</small></div><span class="tag ${own ? 'good' : ''}">${own ? T('你的助理', 'Your agent') : T('合作 agent', 'Peer agent')}</span></header>
     <div class="research-agent-now tone-${esc(progress.tone)}" role="status" aria-live="polite" aria-atomic="true"><div class="research-agent-now-label"><span class="research-state-dot" aria-hidden="true"></span><strong>${esc(progress.label)}</strong>${progress.tone === 'approval' ? `<span class="research-human-badge">${T('需要人类授权', 'Human authorization')}</span>` : ''}</div><p>${esc(progress.body)}</p>${decisionId ? `<a class="button research-decision-jump" href="#${esc(decisionId)}">${T('查看内容并决定', 'Review and decide')} ↓</a>` : ''}</div>
-    <div class="research-chat-log" data-chat-scroll="${role}:${esc(task?.id ?? 'empty')}" data-render-lang="${ui.lang}" role="log" aria-label="${role} ${T('协作对话', 'conversation')}" aria-live="polite" aria-relevant="additions" tabindex="0">${timeline.length ? timeline.map(item => item.kind === 'step' ? workStepView(item) : activityView(item.entry, item.direction)).join('') : `<div class="research-chat-empty"><span aria-hidden="true">${role === 'Alice' ? 'A' : 'B'}</span><p>${task ? T('正在开展本地工作；实际进度和协作消息会按顺序显示在这里。', 'Working locally. Actual progress and collaboration messages will appear here in order.') : role === 'Alice' ? T('点击开始，或在下方输入指令。主人的命令会首先出现在这里。', 'Choose Start or write an instruction below. The owner’s command appears here first.') : T('Alice 发起协作后，这里展示 Bob 收到的消息和回复。', 'When Alice starts collaborating, Bob’s received messages and replies appear here.')}</p></div>`}</div>
+    <div class="research-chat-log" data-chat-scroll="${role}:${esc(task?.id ?? 'empty')}" role="log" aria-label="${role} ${T('协作对话', 'conversation')}" aria-live="polite" aria-relevant="additions" tabindex="0">${timeline.length ? timeline.map(item => item.kind === 'step' ? workStepView(item) : activityView(item.entry, item.direction)).join('') : `<div class="research-chat-empty"><span aria-hidden="true">${role === 'Alice' ? 'A' : 'B'}</span><p>${task ? T('正在开展本地工作；实际进度和协作消息会按顺序显示在这里。', 'Working locally. Actual progress and collaboration messages will appear here in order.') : role === 'Alice' ? T('点击开始，或在下方输入指令。主人的命令会首先出现在这里。', 'Choose Start or write an instruction below. The owner’s command appears here first.') : T('Alice 发起协作后，这里展示 Bob 收到的消息和回复。', 'When Alice starts collaborating, Bob’s received messages and replies appear here.')}</p></div>`}</div>
     ${own ? `<div class="research-chat-decisions">${approvalViews(task?.id)}${policyCandidateViews(task?.id)}</div>` : ''}
     ${role === 'Alice' ? commandComposer(active) : `<div class="research-chat-composer-note">${T('这里只展示实际收到的内容；本地私有资料由各自主人的窗口查看。', 'Only actually received content appears here. Each owner can inspect their local private materials in their own window.')}</div>`}
   </section>`;
@@ -305,7 +303,7 @@ function resultView(task) {
   const result = task.result; if (!result) return '';
   let title = T('任务结果已核验', 'Verified task result'); let content = '';
   if (result.outcome === 'common_time_found') content = `<strong>${esc(result.meeting.day)} · ${esc(result.meeting.time)}</strong><p>${T('双方实际收到的忙闲信息支持这个共同时间。', 'Both confirmed availability receipts support this shared interval.')}</p>`;
-  else if (result.outcome === 'presentation_selected') content = `<strong>${esc(result.report?.id)} · ${esc(result.report?.title)}</strong><p>${esc(result.report?.day)} · ${esc(result.report?.time)} · ${T('双方需求不同，这场报告分别满足各自需求。', 'The presentation independently meets the two researchers’ different interests.')}</p>`;
+  else if (result.outcome === 'presentation_selected') content = `<strong>${esc(result.report?.id)} · ${esc(displayContent(result.report?.title))}</strong><p>${esc(result.report?.day)} · ${esc(result.report?.time)} · ${T('双方需求不同，这场报告分别满足各自需求。', 'The presentation independently meets the two researchers’ different interests.')}</p>`;
   else if (result.outcome === 'discussion_prepared') content = `<strong>${T('专题讨论已准备，场地已确认', 'Discussion prepared; venue confirmed')}</strong><p>${esc(result.reservation?.reservationId)} · ${esc(result.reservation?.venueId)} · ${esc(result.reservation?.day)} ${esc(result.reservation?.time)}</p>`;
   else if (result.outcome === 'prepared_not_submitted') { title = T('已保留准备成果，预约未提交', 'Preparation saved; booking not submitted'); content = `<p>${T('你拒绝了最终操作，议程草稿仍然保留。', 'The final operation was declined. The agenda draft is retained.')}</p>`; }
   else if (result.outcome === 'research_work_saved') { title = T('研究成果已保存', 'Research work saved'); content = `<p>${result.artifacts?.length ?? 0} ${T('份有来源的工作产物', 'sourced artifacts')} · ${result.facts?.length ?? 0} ${T('条研究知识记录', 'research knowledge records')}</p>`; }
@@ -334,7 +332,7 @@ function policyCandidateViews(taskId) {
     ${details(`policy-candidate-${candidate.id}`, T('完整规则与内容指纹', 'Exact rule and content fingerprint'), `<pre>${pretty(candidate.policy)}</pre><small class="mono">${esc(candidate.hash)}</small>`)}<div class="toolbar"><button class="button primary" data-action="allow-policy" data-id="${esc(candidate.id)}" ${ui.busy ? 'disabled' : ''}>${T('确认并记住这条规则', 'Confirm and remember rule')}</button><button class="button" data-action="deny-policy" data-id="${esc(candidate.id)}" ${ui.busy ? 'disabled' : ''}>${T('不采用这条规则', 'Do not adopt rule')}</button></div></section>`).join('');
 }
 function workspaceInspectionView() {
-  const inventory = workspaceInventory(ui.state, { lang: ui.lang });
+  const inventory = workspaceInventory(ui.state, { lang: locale });
   if (!inventory) return `<section class="panel"><h2>${T('我的工作区', 'My workspace')}</h2><p class="lead">${T('当前身份尚未保存完整的工作区清单。新建一位观众的体验会从各自的初始文件创建独立空间。', 'This identity has no complete workspace inventory. A new visitor experience creates independent spaces from each researcher’s initial files.')}</p></section>`;
   const { profile } = ui.state;
   const primary = inventory.files.filter(file => !file.path.startsWith('skills/'));
@@ -348,7 +346,7 @@ function workspaceInspectionView() {
     ['authorization.sqlite', T('本方独立授权账本', 'Own authoritative authorization ledger')],
     ['seed/', T('本次体验使用的初始文件副本', 'Initial files copied for this experience')],
   ];
-  const topics = new Map((profile.knowledge?.nodes ?? []).map(node => [node.id, node.label]));
+  const topics = new Map((profile.knowledge?.nodes ?? []).map(node => [node.id, displayContent(node.label)]));
   const annotationRows = (profile.reportAnnotations ?? []).map(annotation => {
     const report = ui.state.conference?.reports?.find(item => item.id === annotation.reportId);
     return `<article class="research-record"><strong>${esc(annotation.reportId)} · ${esc(report?.title ?? '')}</strong><p>${annotation.topicIds?.length ? annotation.topicIds.map(id => esc(topics.get(id) ?? id)).join(' · ') : T('当前没有标注相关的本方研究主题。', 'No related own research topic is currently annotated.')}</p></article>`;
@@ -368,7 +366,7 @@ function knowledgeView() {
     <div class="toolbar">${(ui.owner === 'Alice' ? ['experiment', 'claim', 'ontology-source'] : ['prototype', 'finding', 'observation']).map(query => `<button class="button quiet" data-query="${query}">${esc(query)}</button>`).join('')}</div>
     <div class="research-stats"><div class="research-stat"><strong>${nodes.length}</strong><span>${T('条知识记录', 'records')}</span></div><div class="research-stat"><strong>${edges.length}</strong><span>${T('条关系', 'relations')}</span></div></div>
     ${edges.length ? `<div class="research-data-list">${edges.slice(0, 25).map(edge => `<div class="research-mini-graph"><span class="tag">${esc(index.get(edge.source)?.label ?? edge.source)}</span><span class="muted">— ${esc(suffix(edge.relation))} →</span><span class="tag">${esc(index.get(edge.target)?.label ?? edge.target)}</span></div>`).join('')}</div>` : ''}
-    <div class="research-data-list">${nodes.length ? nodes.map(node => `<article class="research-record"><div class="toolbar"><strong>${esc(node.label)}</strong><span class="tag">${esc(suffix(node.type))}</span></div><small class="mono">${esc(node.id)}</small>${details(`node-${node.id}`, T('内容、版本与来源', 'Content, version and provenance'), `<pre>${pretty(node.properties)}</pre><dl class="definition-list"><dt>${T('版本', 'Version')}</dt><dd>${esc(node.version)}</dd><dt>${T('来源', 'Source')}</dt><dd class="mono">${esc(typeof node.source === 'object' ? JSON.stringify(node.source) : node.source)}</dd></dl>`)}</article>`).join('') : `<p class="research-empty">${T('没有找到匹配记录。', 'No matching records.')}</p>`}</div>
+    <div class="research-data-list">${nodes.length ? nodes.map(node => `<article class="research-record"><div class="toolbar"><strong>${esc(displayContent(node.label))}</strong><span class="tag">${esc(suffix(node.type))}</span></div><small class="mono">${esc(node.id)}</small>${details(`node-${node.id}`, T('内容、版本与来源', 'Content, version and provenance'), `<pre>${prettyContent(node.properties)}</pre><dl class="definition-list"><dt>${T('版本', 'Version')}</dt><dd>${esc(node.version)}</dd><dt>${T('来源', 'Source')}</dt><dd class="mono">${esc(typeof node.source === 'object' ? JSON.stringify(node.source) : node.source)}</dd></dl>`)}</article>`).join('') : `<p class="research-empty">${T('没有找到匹配记录。', 'No matching records.')}</p>`}</div>
   </section>${ui.state.artifacts.length ? `<section class="panel"><h2>${T('我的工作草稿', 'My working artifacts')}</h2><div class="research-data-list">${ui.state.artifacts.map(artifact => `<article class="research-record"><strong>${esc(artifact.title)}</strong><small>${esc(artifact.kind)} · v${artifact.version} · ${T('保存在本地', 'stored locally')}</small><pre>${pretty(artifact.fields)}</pre><small class="mono">${esc((artifact.sourceRefs ?? []).join(', '))}</small></article>`).join('')}</div></section>` : ''}`;
 }
 function ontologyView() {
@@ -447,7 +445,7 @@ root.addEventListener('click', event => {
       return;
     }
     if (action === 'start') {
-      ui.state = await api(`${base()}/commands`, { text: presetCommand(element.dataset.type), type: element.dataset.type, mode: ui.mode });
+      ui.state = await api(`${base()}/commands`, { text: presetCommand(element.dataset.type), type: element.dataset.type, mode: ui.mode, locale });
       ui.conversationTaskId = ui.state.tasks.at(-1)?.id;
     }
     if (action === 'resume') ui.state = await api(`${base()}/tasks/${encodeURIComponent(element.dataset.id)}/resume`, {});
@@ -471,7 +469,7 @@ root.addEventListener('submit', event => {
   if (event.target.id === 'research-query') { runQuery(); return; }
   mutate(async () => {
     if (event.target.id === 'research-command') {
-      ui.state = await api(`${base()}/commands`, { text: ui.command, type: ui.commandType, mode: ui.commandType === 'research_work' ? 'native' : ui.mode });
+      ui.state = await api(`${base()}/commands`, { text: ui.command, type: ui.commandType, mode: ui.commandType === 'research_work' ? 'native' : ui.mode, locale });
       ui.conversationTaskId = ui.state.tasks.at(-1)?.id;
       ui.command = '';
     }
@@ -494,7 +492,6 @@ root.addEventListener('submit', event => {
     }
   });
 });
-document.getElementById('research-language').addEventListener('click', () => { ui.lang = ui.lang === 'zh' ? 'en' : 'zh'; store(localStorage, 'research-language', ui.lang); render(true); });
 async function boot() {
   [ui.catalog, ui.meta] = await Promise.all([api('/api/research/catalog', undefined, null), api('/api/meta', undefined, null)]);
   if (!ui.workspaceId && ui.owner === 'Alice') {

@@ -24,7 +24,7 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   const explorer = new Promise(resolve => { started = resolve; });
   const stopped = Promise.withResolvers();
   const { app, call } = await fixture(t, {
-    openControls: true, researchChatAgentCredentials: keys,
+    openControls: true, researchChatAgentCredentials: keys, codexLunaAvailable: true,
     researchNative: { async run() { return { status: 'completed' }; } },
     researchChatNative: { async run(context) {
       started(context);
@@ -34,11 +34,21 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   });
   const owner = (await call('/api/experience/workspaces', null, {})).data;
   const path = `/api/research/workspaces/${owner.workspaceId}`;
+  const independent = (await call('/api/experience/workspaces', null, {})).data;
+  const bob = await app.collaboration.claimOwner(owner.workspaceId, 'Bob');
+  assert.deepEqual((await call('/api/research/catalog')).data.models.map(({ id, available }) => [id, available]),
+    [['minimax', true], ['codex-luna', true]]);
+  assert.equal((await call(`${path}/audience`, owner.token)).data.model, 'minimax');
+  assert.equal((await call(`${path}/model`, bob.token, { model: 'codex-luna' })).status, 403);
+  assert.equal((await call(`${path}/model`, owner.token, { model: 'codex-luna' })).data.model, 'codex-luna');
+  assert.equal((await call(`/api/research/workspaces/${independent.workspaceId}/audience`, independent.token)).data.model, 'minimax');
   const command = 'Ask Bob to find a one-hour discussion this week. Owner-only note: do not share my draft.';
   const origin = { kind: 'agent', role: 'Alice', requestId: 'forged' };
   assert.equal((await call(`${path}/tasks`, owner.token, { type: 'schedule', origin })).status, 422);
   assert.equal((await call(`${path}/chat`, owner.token, { text: command, locale: 'en', requestId: 'owner-message' })).status, 202);
   const run = await explorer;
+  assert.equal(run.modelId, 'codex-luna');
+  assert.equal((await call(`${path}/model`, owner.token, { model: 'minimax' })).data.error.code, 'RESEARCH_MODEL_BUSY');
   assert.match(run.instructions, /agent-collaboration/);
   const callback = '/api/research/chat-agent-tools';
   const payload = { sessionId: run.sessionId, runId: 'run_chat_admission_fixture', name: 'collaboration_request',
@@ -101,6 +111,7 @@ test('only the live Hermes turn can admit a scoped collaboration from ordinary c
   const state = (await call(`${path}/audience`, owner.token)).data;
   assert.equal(state.tasks.length, 1);
   assert.deepEqual(state.tasks[0].origin, { kind: 'agent', role: 'Alice' });
+  assert.equal(state.tasks[0].modelId, 'codex-luna');
   const bobView = app.collaboration.view(app.collaboration.get(owner.workspaceId), 'Bob');
   const received = bobView.activity.find(event => event.name === 'collaboration_request' && event.direction === 'incoming');
   assert.equal(received.from, 'Alice');

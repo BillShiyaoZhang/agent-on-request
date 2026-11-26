@@ -203,9 +203,8 @@ try {
   assert.equal(unsureEvent.answer, 'not_sure'); assert.equal(unsureEvent.correct, false);
   checked.push('A rejected submission keeps the first answer locked; explicit retry submits the same not_sure value and shows a factual explanation.');
 
-  await page.locator('#language-toggle').click();
-  await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
-  assert.match(await page.locator('[data-understanding-feedback="withdrawal"]').innerText(), /不确定/);
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.match(await page.locator('[data-understanding-feedback="withdrawal"]').innerText(), /not sure/);
   assert.equal(await page.locator('input[name="prediction-answer"][value="outside_scope"]').isChecked(), true);
   await page.reload(); await reveal(page.locator('[data-understanding-feedback="received_scope"]'));
   assert.equal((await state()).session.id, stored.id);
@@ -227,9 +226,9 @@ try {
   await end(); await reveal(page.locator('[data-understanding-feedback="received_scope"]'));
   assert.equal(await act('answer_prediction').count(), 0);
   assert.equal(await page.locator('[data-understanding-received="received_scope"]').count(), 1, 'Confirmed answers show a compact received state instead of a submission button.');
-  checked.push('Chinese feedback, light/dark at 320/736/1280, refresh recovery and closed-round review preserve original choices and do not duplicate records.');
+  checked.push('English feedback, light/dark at 320/736/1280, refresh recovery and closed-round review preserve original choices and do not duplicate records.');
 
-  await page.locator('#language-toggle').click(); await start(false); await finishWithNoSharing();
+  await start(false); await finishWithNoSharing();
   const noConsent = await credentials();
   const noConsentPath = '/api/sessions/' + noConsent.id + '/actions';
   let unknownSubmission;

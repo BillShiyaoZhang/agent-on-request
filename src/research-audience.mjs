@@ -102,9 +102,10 @@ function sharedEvent(event) {
 }
 
 function publicTask(task, replay) {
-  const { id, type, status, mode, createdAt, checkpoints, result, mappings, ontology, error, ownerGoal, origin, durationMinutes, timeWindow } = task;
+  const { id, type, status, mode, modelId, createdAt, checkpoints, result, mappings, ontology, error, ownerGoal, origin, durationMinutes, timeWindow } = task;
   const progress = replay ? Object.fromEntries(Object.entries(checkpoints ?? {}).map(([role, value]) => [role, { status: value.status }])) : checkpoints;
   return { id, type, status, mode, createdAt, checkpoints: progress, result, mappings,
+    ...(modelId ? { modelId } : {}),
     ...(origin ? { origin: { kind: origin.kind, role: origin.role } } : {}), ...(type === 'schedule' ? { durationMinutes, timeWindow } : {}),
     ...(replay ? {} : { ontology, error, ownerGoal }) };
 }
@@ -170,5 +171,5 @@ export function researchAudienceState(ownerState, peerState, { seedProfiles, end
   const controls = { owner, policyCandidates: ownerState.policyCandidates, authorizations: { ...ownerState.authorizations,
     requests: (ownerState.authorizations?.requests ?? []).map(request => ({ ...request, resourceLabel: resources.get(request.intent.resourceId) })) } };
   return { workspaceId, owner, endedAt, conference: ownerState.conference, tasks, activity, messages, agents, timeline: timelineOf(activity, delivered, agents),
-    ...(replay ? {} : { ownerState: controls }) };
+    ...(replay ? {} : { ownerState: controls, model: ownerState.model }) };
 }

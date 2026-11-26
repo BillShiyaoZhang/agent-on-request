@@ -1,0 +1,19 @@
+x-codex-secret: &codex-secret
+  - aor_codex_access_token
+
+services:
+  hermes-alice:
+    secrets: *codex-secret
+  hermes-bob:
+    secrets: *codex-secret
+  explore-alice:
+    secrets: *codex-secret
+  explore-bob:
+    secrets: *codex-secret
+  demo:
+    environment:
+      AOR_CODEX_LUNA_AVAILABLE: '1'
+
+secrets:
+  aor_codex_access_token:
+    environment: AOR_CODEX_ACCESS_TOKEN

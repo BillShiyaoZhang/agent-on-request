@@ -1,5 +1,8 @@
 // Research presentation only. Original choices, field values and evidence stay intact.
 export const messages = {
+  'Evaluating the Performance of Large-Scale Ontology Alignment': '大规模 Ontology Alignment 的性能评估',
+  'Aligning Users’ Mental Models with AI Assistant Capabilities': '用户心理模型与 AI 助手能力的 Alignment',
+  'Helping Users Understand and Review Agent Semantic Mappings': '让用户理解并审阅 Agent 的语义映射',
   'Round initialized': '轮次已初始化',
   'Sharing decision': '共享决定',
   'Sharing requested': '请求共享信息',

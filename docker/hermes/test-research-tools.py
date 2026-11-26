@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
+import demo_codex_luna
 from demo_skill_scope import archive_unscoped_skills, manifest_skill_names
 
 
@@ -168,6 +169,32 @@ class ResearchToolsTests(unittest.TestCase):
             self.assertEqual(config["tools"]["tool_search"], {"enabled": "off", "defer": []})
         self.assertTrue(config["tools"]["other_setting"])
         self.assertEqual(plugin._pre_tool_call(tool_name="tool_call")["action"], "block")
+
+    def test_optional_codex_route_adds_first_fallback_without_persisting_access_token(self):
+        other = {"provider": "custom:local", "model": "local-model"}
+        model = {"provider": "minimax-cn", "default": "MiniMax-M3.1-Flash"}
+        config = {"model": model, "fallback_providers": [other]}
+        token = "synthetic.fixture.test"
+        with temporary_home() as home, patch.dict(os.environ):
+            token_path = Path(home) / "codex-access"
+            token_path.write_text(token, encoding="ascii")
+            with patch.object(demo_codex_luna, "SECRET_PATH", token_path):
+                self.assertTrue(demo_codex_luna.load_access_token())
+                self.assertEqual(os.environ[demo_codex_luna.TOKEN_ENV], token)
+                self.assertTrue(demo_codex_luna.configure_codex_luna(config, True))
+                self.assertFalse(demo_codex_luna.configure_codex_luna(config, True))
+                self.assertEqual(config["fallback_providers"], [
+                    {"provider": "custom:codex-luna", "model": "gpt-6-luna"}, other])
+                self.assertEqual(config["custom_providers"][0]["api_mode"], "codex_responses")
+                self.assertEqual(config["model"], model)
+                self.assertNotIn(token, json.dumps(config))
+                token_path.unlink()
+                self.assertFalse(demo_codex_luna.load_access_token())
+                self.assertNotIn(demo_codex_luna.TOKEN_ENV, os.environ)
+        provider = config.pop("custom_providers")[0]
+        config["providers"] = {"codex-luna": provider, "local": {"name": "local"}}
+        self.assertTrue(demo_codex_luna.configure_codex_luna(config, False))
+        self.assertEqual(config, {"model": model, "fallback_providers": [other], "providers": {"local": {"name": "local"}}})
 
     def test_research_gateway_never_injects_global_profile_memory_into_a_new_experience(self):
         source = ast.parse(Path(__file__).with_name("configure-profile.py").read_text(encoding="utf-8"))

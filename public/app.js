@@ -2,7 +2,7 @@ import { mountBobConfig } from './bob-config.js';
 import { mountModelConfig } from './model-config.js';
 import { mountAgentStates } from './agent-state.js';
 import { createInitialConditions } from './initial-conditions.js';
-import { initLanguageSwitcher } from './i18n.js';
+import { initEnglishPresentation } from './i18n.js';
 import { renderAudienceIntroHtml, renderParticipantHtml, scopeIconHtml } from './participant-ui.js';
 import { renderUnderstandingHtml, understandingQuestionForInput } from './understanding.js';
 import { renderLoginHtml, renderApprovalHtml, renderConsoleHtml } from './operator-ui.js';
@@ -11,7 +11,7 @@ import { mountResearchReview } from './research-ui.js';
 import { renderOntologyHtml, renderContributionHtml } from './ontology-ui.js';
 import { renderRecoveryHtml } from './recovery-ui.js';
 
-initLanguageSwitcher();
+initEnglishPresentation();
 
 const $ = id => document.getElementById(id);
 const operatorPage = document.body.dataset.surface === 'operator';

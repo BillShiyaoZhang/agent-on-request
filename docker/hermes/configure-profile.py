@@ -16,6 +16,7 @@ sys.path.insert(0, "/opt/hermes")
 for packages in Path("/opt/hermes/.venv/lib").glob("python*/site-packages"):
     site.addsitedir(str(packages))
 from hermes_cli.config import load_env, require_readable_config_before_write, save_config, save_env_value
+from demo_codex_luna import configure_codex_luna, load_access_token
 from demo_skill_scope import archive_unscoped_skills, configure_skill_sources, manifest_skill_names
 
 MINIMAX_SECRET = Path("/run/secrets/minimax_cn_api_key")
@@ -36,6 +37,7 @@ def main():
     if not re.fullmatch(r"[A-Za-z0-9._-]{16,512}", minimax_key):
         print("Set a valid MINIMAX_CN_API_KEY in the project .env.", file=sys.stderr)
         raise SystemExit(1)
+    codex_available = load_access_token()
 
     if GATEWAY_KEY.is_symlink() or GATEWAY_KEY.parent.is_symlink():
         raise ValueError("Unexpected gateway auth symlink")
@@ -50,7 +52,7 @@ def main():
         os.setegid(owner.pw_gid)
         os.seteuid(owner.pw_uid)
     try:
-        gateway_key, kg_token, kg_service_token = configure_profile(home, minimax_key, saved_gateway_key, owner)
+        gateway_key, kg_token, kg_service_token = configure_profile(home, minimax_key, saved_gateway_key, owner, codex_available)
     finally:
         if use_hermes_owner:
             os.seteuid(uid)
@@ -62,7 +64,7 @@ def main():
     os.execv(HERMES_ENTRYPOINT, [HERMES_ENTRYPOINT, *sys.argv[1:]])
 
 
-def configure_profile(home, minimax_key, saved_gateway_key, owner):
+def configure_profile(home, minimax_key, saved_gateway_key, owner, codex_available=False):
     config_path = home / "config.yaml"
     env_path = home / ".env"
     if config_path.is_symlink() or env_path.is_symlink():
@@ -82,6 +84,7 @@ def configure_profile(home, minimax_key, saved_gateway_key, owner):
         make_private(env_path, owner)
 
     changed = configure_model(config)
+    changed = configure_codex_luna(config, codex_available) or changed
 
     role = os.environ.get("DEMO_HERMES_ROLE")
     if role not in {"Alice", "Bob"}:

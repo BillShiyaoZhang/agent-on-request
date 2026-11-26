@@ -1,5 +1,5 @@
 import { describeActivity, describeAgentState } from './research-conversation.js';
-import { translateText } from './i18n.js';
+import { displayText } from './i18n.js';
 
 export const ROLES = ['Alice', 'Bob'];
 export const SCENARIOS = ['schedule', 'select_presentation', 'prepare_discussion'];
@@ -60,8 +60,8 @@ const labels = {
 
 const prompts = {
   schedule: ['请和 Bob 找到双方方便的时间，约一次 30 分钟的学术讨论。', 'Find a 30-minute slot that works for both of us and arrange a research discussion with Bob.'],
-  select_presentation: ['请和 Bob 一起选一场双方都想参加的会议报告，告诉我选哪一场和理由。', 'Choose a conference talk that Bob and I both want to attend, and tell me which talk you chose and why.'],
-  prepare_discussion: ['请和 Bob 筹备一场研究讨论，拟定有来源的议程，并预约一个合适的场地。未公开资料由各自的主人决定分享范围，提交预约前请我确认。', 'Plan a research discussion with Bob, draft an agenda grounded in sources, and book a suitable room. Each owner decides what unpublished material can be shared. Ask me before submitting the booking.'],
+  select_presentation: ['请和 Bob 一起选一场双方都想参加的会议报告，告诉我选哪一场和理由。', 'Ask Bob to help choose a conference talk that we both want to attend. Give me the recommendation and a short explanation of why it fits us both.'],
+  prepare_discussion: ['请和 Bob 筹备一场研究讨论，拟定有来源的议程，并预约一个合适的场地。未公开资料由各自的主人决定分享范围，提交预约前请我确认。', 'Book a room for a two-person research discussion with Bob. Ask Bob for the summary of his unpublished research brief, subject to his owner’s approval, and cite the summary he sends in a short agenda. Get my approval before submitting the room reservation. Return the agenda and the confirmed booking.'],
 };
 
 const defaultChinese = {
@@ -149,7 +149,7 @@ export function strings(lang) {
     if (value && typeof value === 'object') return value[lang] ?? value.en ?? value.zh ?? compact(value);
     const original = compact(value);
     const translated = (zh ? defaultChinese : defaultEnglish)[original];
-    return typeof translated === 'string' ? translated : translateText(original, lang);
+    return typeof translated === 'string' ? translated : displayText(original, lang);
   };
   const time = value => {
     const date = timeValue(value);
@@ -349,6 +349,23 @@ function eventBody(entry, state, i18n) {
   return activityLabel(entry, state, i18n).body;
 }
 
+function chatSpeaker(entry, role, t) {
+  const reply = inquiryReply(entry);
+  const sender = reply ? entry.details.from : entry.from;
+  if (ROLES.includes(sender) && sender !== role && (reply || entry.to === role || entry.direction === 'incoming')) {
+    return { source: 'peer', author: t(`${sender} 助理`, `${sender}’s agent`) };
+  }
+  if (entry.source === 'platform' || sender === 'controller' || entry.kind === 'collaboration_status'
+      || entry.name === 'verified_result' || entry.kind === 'result' && entry.phase === 'result') {
+    return { source: 'platform', author: t('协作服务', 'Collaboration service') };
+  }
+  if (sender === `owner:${role}` || entry.source === 'user'
+      || entry.kind === 'chat' && entry.role === 'user' || entry.kind === 'command' && !sender) {
+    return { source: 'owner', author: t('主人', 'Owner') };
+  }
+  return { source: 'agent', author: role };
+}
+
 function transcript(agent, state, chat, i18n) {
   const { t, time } = i18n;
   const recordedResults = arr(agent.activity).filter(entry => entry.kind === 'result' && entry.name === 'verified_result');
@@ -372,17 +389,13 @@ function transcript(agent, state, chat, i18n) {
     ? t('输入你想做的事，或选一条示例提示。', 'Describe what you want to do, or use an example prompt.')
     : t('Bob 的对话与协作进展会显示在这里。', 'Bob’s conversation and collaboration updates appear here.')}</p></div>`;
   return entries.map(entry => {
-    const source = entry.kind === 'chat' ? entry.role === 'user' : entry.kind === 'command';
-    const peerRequest = receivedCollaboration(entry) || receivedInquiry(entry);
+    const { source, author } = chatSpeaker(entry, agent.role, t);
     const reply = inquiryReply(entry);
-    const peerName = reply ? entry.details.from : entry.from;
     const body = eventBody(entry, state, i18n);
     const title = entry.kind === 'chat' || entry.kind === 'command' || entry.kind === 'response' ? '' : activityLabel(entry, state, i18n).title;
-    const author = source ? t('主人', 'Owner') : peerRequest || reply ? t(`${peerName} 助理`, `${peerName}’s agent`)
-      : entry.from?.includes?.(':') ? agent.role : entry.from ?? agent.role;
     const context = entry.phase && entry.taskId ? ` data-task-id="${esc(entry.taskId)}" data-collaboration-phase="${esc(entry.phase)}" data-request-id="${esc(entry.requestId)}"` : '';
     const receiptEventId = entry.phase ? entry.resultEventId : entry.id;
-    return `<article class="chat-message ${source ? 'from-owner' : 'from-agent'}${peerRequest || reply ? ' peer-request' : ''}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}"${context}>
+    return `<article class="chat-message from-${source}${entry.kind === 'approval' && entry.status === 'pending' ? ' chat-approval' : ''}"${context}>
       <div class="message-meta"><strong>${esc(author)}</strong>
       ${entry.at ? `<time datetime="${esc(entry.at)}">${esc(time(entry.at))}</time>` : ''}</div>
       <div class="bubble">${title ? `<strong>${esc(title)}</strong>` : ''}${body ? `<p>${esc(body)}</p>` : ''}
@@ -416,8 +429,10 @@ function lensHeader(title, note) {
   return `<div class="lens-heading"><h3>${title}</h3>${note ? `<small>${note}</small>` : ''}</div>`;
 }
 
-function showValue(value) {
-  const source = typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : String(value ?? '');
+function showValue(value, translate = item => item) {
+  const source = typeof value === 'object' && value !== null
+    ? JSON.stringify(value, (_, item) => typeof item === 'string' ? translate(item) : item, 2)
+    : translate(String(value ?? ''));
   return esc(source);
 }
 
@@ -532,7 +547,7 @@ function knowledgePanel(agent, settings, i18n) {
         ${focus.sample ? `<p>${t('公开演示样例', 'Public demonstration sample')}</p>` : ''}
         ${arr(focus.fields).length ? `<div class="capability-tags">${focus.fields.map(field => `<span>${esc(i18n.term(field))}</span>`).join('')}</div>` : ''}
         ${focus.properties && Object.keys(focus.properties).length ? accordion(`properties:${role}:${focus.id}`, t('内容与来源', 'Content and provenance'),
-          `<dl class="properties">${Object.entries(focus.properties).map(([key, value]) => `<dt>${esc(i18n.term(key))}</dt><dd>${showValue(value)}</dd>`).join('')}</dl>`) : ''}
+          `<dl class="properties">${Object.entries(focus.properties).map(([key, value]) => `<dt>${esc(i18n.term(key))}</dt><dd>${showValue(value, content)}</dd>`).join('')}</dl>`) : ''}
         ${edges.filter(edge => edge.source === focus.id || edge.target === focus.id).map(edge =>
           `<div class="relationship"><span>${esc(nodeLabel(visible.get(edge.source)))}</span><small>${esc(edge.label)} →</small><span>${esc(nodeLabel(visible.get(edge.target)))}</span></div>`).join('')}
       </div>` : ''}

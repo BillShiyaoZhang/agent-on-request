@@ -1,4 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
+import { hermesModelRoute } from './hermes-model-choice.mjs';
 import { RuntimeError, invariant } from './runtime-helpers.mjs';
 
 export const RESEARCH_TOOL_NAMES = Object.freeze([
@@ -16,16 +17,28 @@ const validRunId = value => typeof value === 'string' && /^run_[A-Za-z0-9_-]{1,1
 const validRequestId = value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,200}$/.test(value);
 const validExperienceId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
 
-function runPayload(input, instructions) {
+function runPayload(input, instructions, route) {
   invariant(typeof input === 'string' && input.trim() && (instructions === undefined || typeof instructions === 'string'),
     'HERMES_INVALID_REQUEST', 'Supply the exact native run input and instructions.', 422);
   // Hermes v0.22.7 api_server_runs._handle_runs uses session_id = fresh run_id
   // when no session_id, previous_response_id or X-Hermes-Session-Key is supplied.
   // Every continuation therefore retrieves its checkpoint through task_status;
   // no previous audience's conversation history can be selected here.
-  const body = { input, instructions, author: { id: 'bot:agent-on-request:research', name: 'Research collaboration', is_bot: true } };
+  const body = { input, instructions, author: { id: 'bot:agent-on-request:research', name: 'Research collaboration', is_bot: true }, ...route };
   invariant(Buffer.byteLength(JSON.stringify(body)) <= 768 * 1024, 'HERMES_INVALID_REQUEST', 'The native run input exceeds its limit.', 422);
   return body;
+}
+
+export function verifiedHermesRuntime(runtime, expectedModel) {
+  const { provider, model } = runtime ?? {};
+  if (expectedModel && typeof model === 'string' && model.trim()) {
+    invariant(model === expectedModel, 'HERMES_MODEL_MISMATCH', 'Hermes reported a different model for this run.', 502);
+  }
+  const safe = {
+    ...(typeof provider === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_:-]{0,63}$/.test(provider) && { provider }),
+    ...(typeof model === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/.test(model) && !model.includes('://') && { model }),
+  };
+  return Object.keys(safe).length ? safe : undefined;
 }
 
 export function resolveHermesEndpoint(config, role) {
@@ -136,9 +149,10 @@ export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pol
     } catch { /* Keep the role occupied until a later reconcile confirms termination. */ }
     return false;
   }
-  async function reconcile({ role, runId, requestId, input, instructions, workspaceId, sessionId }) {
+  async function reconcile({ role, runId, requestId, input, instructions, workspaceId, sessionId, modelId }) {
     const config = target(role);
     invariant(workspaceId === undefined || validExperienceId(workspaceId), 'HERMES_INVALID_REQUEST', 'Use the authenticated experience identifier.', 422);
+    const route = hermesModelRoute(modelId);
     const persisted = runId !== undefined || requestId !== undefined || input !== undefined || instructions !== undefined;
     let record = active.get(config.role);
     // Preserve the existing in-process reconcile contract when no durable
@@ -161,7 +175,7 @@ export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pol
       }
       if (!record.id) {
         invariant(validRequestId(requestId), 'HERMES_INVALID_REQUEST', 'Lost admission recovery requires the original idempotency key.', 422);
-        const body = runPayload(input, instructions);
+        const body = runPayload(input, instructions, route);
         invariant(!record.body || JSON.stringify(record.body) === JSON.stringify(body),
           'HERMES_INVALID_REQUEST', 'Lost admission recovery must reuse the exact original request body.', 422);
         record.requestId = requestId; record.body = body;
@@ -184,7 +198,7 @@ export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pol
     throw new RuntimeError('HERMES_RUN_UNSETTLED',
       'The persisted Hermes run could not be confirmed stopped. Keep its assignment until reconciliation.', 503);
   }
-  async function run({ role, input, instructions, requestId, signal, onAdmitted, workspaceId, taskId, timeoutMs: runTimeout = timeoutMs }) {
+  async function run({ role, input, instructions, requestId, signal, onAdmitted, workspaceId, taskId, modelId, timeoutMs: runTimeout = timeoutMs }) {
     const config = target(role);
     invariant((workspaceId === undefined || validExperienceId(workspaceId)) && (taskId === undefined || validExperienceId(taskId)),
       'HERMES_INVALID_REQUEST', 'Use authenticated experience and task identifiers.', 422);
@@ -192,7 +206,8 @@ export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pol
     invariant(validRequestId(requestId) && validTimeout(runTimeout)
       && (onAdmitted === undefined || typeof onAdmitted === 'function'),
     'HERMES_INVALID_REQUEST', 'Supply native run input, a stable request identifier and a bounded deadline.', 422);
-    const body = runPayload(input, instructions);
+    const route = hermesModelRoute(modelId);
+    const body = runPayload(input, instructions, route);
     const deadline = AbortSignal.timeout(runTimeout);
     const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
     const record = { requestId, id: null, url: null, body, workspaceId, taskId };
@@ -221,7 +236,9 @@ export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pol
             'HERMES_RESEARCH_FAILED', 'Hermes did not complete the native tool run. Inspect task records before retrying.', 502);
           invariant(typeof result.output === 'string' && Buffer.byteLength(result.output) <= 512 * 1024,
             'HERMES_RESEARCH_TRANSPORT', 'Hermes returned an invalid run explanation.', 502);
-          return { runId: record.id, ...(workspaceId ? { sessionId: record.id } : {}), status: 'completed', output: result.output };
+          const runtime = verifiedHermesRuntime(result.runtime, modelId === 'codex-luna' ? route.model : undefined);
+          return { runId: record.id, ...(workspaceId ? { sessionId: record.id } : {}), status: 'completed', output: result.output,
+            ...(runtime && { runtime }) };
         }
         invariant(!['waiting_for_approval', 'waiting_for_clarification'].includes(result.status),
           'HERMES_CONTROL_REQUIRED', 'Native tools must save owner decisions through the research task service.', 409);

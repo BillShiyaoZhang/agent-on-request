@@ -170,7 +170,7 @@ try {
   assert.equal(session.agentStates.Alice.skills.find(skill => skill.id === literalSkillId).customized, true);
   checked.push('A preset can add custom Alice skill guidance and Bob sharing fields; template metadata survives reusable bundles and exact fixture hashes; a real round displays each role’s own customization.');
 
-  await page.locator('#language-toggle').click(); await page.waitForFunction(() => document.documentElement.lang.startsWith('zh'));
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   const literalLabel = page.locator('[data-state-role="Alice"] .capability-list strong').filter({ hasText: /^Objective$/ }).first();
   assert.equal(await literalLabel.textContent(), 'Objective', 'A custom name matching a UI translation stays verbatim.');
   assert.equal(await literalLabel.locator('..').locator('small').textContent(), 'Allowed fields', 'Custom instructions also stay verbatim.');
@@ -179,7 +179,7 @@ try {
     for (const view of ['participant', 'config', 'models']) { await nav(view); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true, view + ' fits ' + width); }
   }
   assert.deepEqual(providerCalls, []); assert.deepEqual(errors, []);
-  checked.push('Customized values and guidance retain language-independent data; Chinese expanded layouts fit 320/736/1280 in both themes; no provider call runs.');
+  checked.push('Customized values and guidance remain verbatim; expanded layouts fit 320/736/1280 in both themes; no provider call runs.');
   const report = { ok: true, checked, errors, externalProviderCalls: 0, records: 'Disposable memory-only service and fictional data.' };
   await writeFile(resolve(artifacts, 'report.json'), JSON.stringify(report, null, 2)); console.log(JSON.stringify(report, null, 2));
 } finally { await browser?.close(); await app.close(); }

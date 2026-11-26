@@ -1,4 +1,3 @@
-import { LANGUAGE_KEY, detectLanguage } from './i18n.js';
 import { connectGraphCanvases } from './experience-graph.js';
 import { ROLES, SCENARIOS, arr, esc, scenarioPrompt, strings, landing, agentPanel, skillFacilities, sharedFacilities, approvalPanel, selectedFields, timeline } from './experience-view.js';
 
@@ -24,7 +23,6 @@ function cache(key) {
 const previous = role === 'Bob' ? cache(bobKey(workspaceId)) : cache(aliceKey);
 const saved = previous && (!workspaceId || workspaceId === previous.id) ? previous : null;
 const ui = {
-  lang: detectLanguage(get(localStorage, LANGUAGE_KEY), navigator.languages),
   id: workspaceId ?? saved?.id,
   token: saved?.token,
   tabs: { Alice: 'chat', Bob: 'knowledge' },
@@ -44,7 +42,7 @@ const ui = {
   ready: view === 'intro',
   busy: false,
 };
-const lex = () => strings(ui.lang);
+const lex = () => strings('en');
 const base = () => `/api/research/workspaces/${encodeURIComponent(ui.id)}`;
 const url = (pathname, id, event = '', tab = '') => {
   const query = new URLSearchParams();
@@ -59,6 +57,8 @@ const findEvent = (state, eventId) => [...arr(state?.timeline), ...arr(state?.ac
   .find(entry => entry.id === eventId || entry.eventId === eventId);
 const pendingRequests = () => arr(ui.live?.ownerState?.authorizations?.requests).filter(item => item.status === 'pending');
 const currentTask = state => arr(state?.tasks).findLast(task => ['running', 'needs_owner'].includes(task.status)) ?? arr(state?.tasks).at(-1);
+const modelLocked = state => ui.busy || ui.chat?.status === 'running'
+  || arr(state?.tasks).some(task => ['running', 'needs_owner', 'waiting_peer'].includes(task.status));
 const storageKey = () => role === 'Bob' ? bobKey(ui.id) : aliceKey;
 let destroyGraphs = () => {};
 let poll;
@@ -66,7 +66,6 @@ let player;
 let fetching = false;
 let revision = 0;
 let pollDigest = '';
-let scenarioDraftLanguage;
 let composing = false;
 let deferredRender = false;
 
@@ -111,14 +110,10 @@ function rememberContext() {
 
 function navigation(i18n) {
   const { t } = i18n;
-  return `${view === 'intro' ? `<a class="masthead-link current" href="/" aria-current="page">${t('演示说明', 'About the demo')}</a>`
+  return view === 'intro' ? `<a class="masthead-link current" href="/" aria-current="page">${t('演示说明', 'About the demo')}</a>`
     : view === 'bob' ? `<a class="masthead-link" href="${esc(url('/demo', ui.id, ui.eventId))}">← ${t('返回演示', 'Back to demo')}</a>`
     : `${ui.id && !ui.replayMode ? `<a class="masthead-link bob-entry" href="${esc(url('/demo/bob', ui.id, ui.eventId))}"><span aria-hidden="true">B</span>${t('Bob 主人视角', 'Bob’s owner view')}</a>` : ''}
-    <button type="button" class="masthead-link leave" data-action="end" ${ui.busy ? 'disabled' : ''}>${t('结束演示', 'End the demo')}</button>`}
-    <div class="language" role="group" aria-label="${t('语言', 'Language')}">
-      <button type="button" data-action="language" data-lang="zh" lang="zh-CN" aria-pressed="${ui.lang === 'zh'}">中文</button>
-      <button type="button" data-action="language" data-lang="en" lang="en" aria-pressed="${ui.lang === 'en'}">EN</button>
-    </div>`;
+    <button type="button" class="masthead-link leave" data-action="end" ${ui.busy ? 'disabled' : ''}>${t('结束演示', 'End the demo')}</button>`;
 }
 
 function access(i18n) {
@@ -143,7 +138,7 @@ function replayBar(i18n) {
     <button type="button" class="button primary" data-action="live">${t('进入现场演示', 'Enter live demo')}</button></div>`;
   const source = ui.replay?.source;
   const at = source?.capturedAt ? new Date(source.capturedAt) : null;
-  const date = at && Number.isFinite(+at) ? new Intl.DateTimeFormat(ui.lang === 'zh' ? 'zh-CN' : 'en-GB', { dateStyle: 'medium' }).format(at) : '';
+  const date = at && Number.isFinite(+at) ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium' }).format(at) : '';
   const max = Math.max(0, arr(ui.replay?.frames).length - 1);
   return `<section class="replay-bar" aria-label="${t('回放控制', 'Replay controls')}">
     <div class="replay-pick"><label class="sr-only" for="replay-select">${t('选择录制场景', 'Choose a recording')}</label>
@@ -160,6 +155,15 @@ function replayBar(i18n) {
     ${ui.replay.frames.map((frame, index) => `<li><button type="button" data-action="frame" data-id="${index}" ${ui.cursor === index ? 'aria-current="step"' : ''}>
       <span aria-hidden="true">${index < ui.cursor ? '✓' : frame.milestone === 'waiting' ? '!' : '●'}</span> ${esc(content(frame.label))}
     </button></li>`).join('')}</ol>` : ''}`;
+}
+
+function modelPicker(state) {
+  const models = arr(ui.catalog?.models);
+  if (!models.some(model => model.id === state.model)) return '';
+  return `<div class="model-picker"><label for="experience-model">Model</label>
+    <select id="experience-model" ${modelLocked(state) ? 'disabled' : ''}>
+      ${models.map(model => `<option value="${esc(model.id)}" ${model.id === state.model ? 'selected' : ''} ${model.available ? '' : 'disabled'}>${esc(model.label)}${model.available ? '' : ' (unavailable)'}</option>`).join('')}
+    </select></div>`;
 }
 
 function workbench(state, i18n) {
@@ -186,6 +190,7 @@ function workbench(state, i18n) {
     <div class="mode-switch" role="group" aria-label="${t('演示模式', 'Demo mode')}">
       <button type="button" data-action="live" aria-pressed="${!ui.replayMode}" ${ui.busy ? 'disabled' : ''}>${t('现场运行', 'Live')}</button>
       <button type="button" data-action="replay" aria-pressed="${ui.replayMode}" ${ui.busy ? 'disabled' : ''}>${t('回放', 'Replay')}</button></div>
+    ${ui.replayMode ? '' : modelPicker(state)}
     ${!ui.replayMode && collaborationAvailable ? `<div class="scenario-pick" role="group" aria-label="${t('示例提示', 'Example prompts')}">
       ${SCENARIOS.map(scenario => `<button type="button" data-action="scenario" data-id="${scenario}" aria-pressed="${ui.draftScenario === scenario}">${term(scenario)}</button>`).join('')}
       <button type="button" data-action="explore" aria-pressed="${!ui.draftScenario}">${t('自由探索', 'Explore freely')}</button></div>` : ''}
@@ -217,7 +222,7 @@ function controlKey(element) {
   const selector = element.id ? '#' + CSS.escape(element.id)
     : element.matches('summary') && element.parentElement.dataset.details
       ? `[data-details="${CSS.escape(element.parentElement.dataset.details)}"] > summary`
-      : element.dataset.action ? `button${['action', 'role', 'tab', 'id', 'lang'].filter(key => element.dataset[key] !== undefined)
+      : element.dataset.action ? `button${['action', 'role', 'tab', 'id'].filter(key => element.dataset[key] !== undefined)
         .map(key => `[data-${key}="${CSS.escape(element.dataset[key])}"]`).join('')}` : null;
   return selector ? { selector, start: element.selectionStart, end: element.selectionEnd } : null;
 }
@@ -227,7 +232,6 @@ function render() {
   deferredRender = false;
   const i18n = lex();
   const { t } = i18n;
-  document.documentElement.lang = ui.lang === 'zh' ? 'zh-CN' : 'en';
   document.title = view === 'intro' ? 'Agent on Request'
     : `${view === 'bob' ? t('Bob 主人视角', 'Bob’s owner view') : t('协作演示', 'Collaboration demo')} · Agent on Request`;
   const focus = controlKey(document.activeElement);
@@ -269,18 +273,6 @@ function localError(error, { t }) {
   if (error.status === 401 || error.status === 403) return t('需要当前场次或主持人的有效凭证。', 'A valid credential for this experience or operator is needed.');
   if (error.name === 'TimeoutError' || error instanceof TypeError) return t('连接暂时不可用，请再试一次。', 'The connection is temporarily unavailable. Please try again.');
   return error.message || t('操作未完成，请再试一次。', 'The action could not finish. Please try again.');
-}
-
-function setLanguage(language) {
-  const next = detectLanguage(language, []);
-  if (ui.lang === next) return;
-  if (ui.draftScenario && ui.draft === scenarioPrompt(scenarioDraftLanguage, ui.draftScenario)) {
-    ui.draft = scenarioPrompt(next, ui.draftScenario);
-    scenarioDraftLanguage = next;
-  }
-  ui.lang = next;
-  set(localStorage, LANGUAGE_KEY, next);
-  render();
 }
 
 async function refresh(force = false) {
@@ -336,6 +328,19 @@ async function run(fn) {
   finally { ui.busy = false; ui.ready = true; render(); }
 }
 
+async function changeModel(select) {
+  const model = arr(ui.catalog?.models).find(item => item.id === select.value && item.available);
+  if (view !== 'demo' || ui.replayMode || modelLocked(ui.live) || !model || model.id === ui.live?.model) return;
+  const keepFocus = document.activeElement === select;
+  await run(async () => {
+    ++revision;
+    fetching = false;
+    ui.live = await api(`${base()}/model`, { model: model.id });
+    announce(`Model switched to ${model.label}.`);
+  });
+  if (keepFocus && document.activeElement === document.body) main.querySelector('#experience-model')?.focus({ preventScroll: true });
+}
+
 async function enterLive() {
   stopPlayer();
   ui.replayMode = false;
@@ -373,8 +378,7 @@ function focusComposer() {
 function setScenario(scenario) {
   if (!SCENARIOS.includes(scenario)) return;
   ui.draftScenario = scenario;
-  scenarioDraftLanguage = ui.lang;
-  ui.draft = scenarioPrompt(ui.lang, scenario);
+  ui.draft = scenarioPrompt('en', scenario);
   ui.tabs.Alice = 'chat';
   focusComposer();
 }
@@ -438,7 +442,6 @@ function setGraphFilter(person, value) {
 
 async function action(button) {
   const { action: name, id, role: person } = button.dataset;
-  if (name === 'language') { setLanguage(button.dataset.lang); return; }
   if (name === 'agent-tab') {
     ui.tabs[person] = button.dataset.tab;
     rememberContext();
@@ -446,7 +449,7 @@ async function action(button) {
   }
   if (name === 'scenario') { setScenario(id); return; }
   if (name === 'explore' || name === 'clear-scenario') {
-    if (ui.draftScenario && ui.draft === scenarioPrompt(scenarioDraftLanguage, ui.draftScenario)) ui.draft = '';
+    if (ui.draftScenario && ui.draft === scenarioPrompt('en', ui.draftScenario)) ui.draft = '';
     ui.draftScenario = '';
     ui.tabs.Alice = 'chat';
     focusComposer(); return;
@@ -556,6 +559,7 @@ main.addEventListener('change', event => {
   const { target } = event;
   if (target.dataset.graphSelect) selectGraphNode(target.dataset.graphSelect, target.value);
   if (target.id === 'replay-select') void run(() => loadReplay(target.value));
+  if (target.id === 'experience-model') void changeModel(target);
   if (target.dataset.requestField) {
     const request = pendingRequests().find(item => item.id === target.dataset.id);
     if (!request) return;
@@ -585,7 +589,7 @@ main.addEventListener('submit', event => {
     const text = String(data.get('message') ?? '').trim();
     if (!text) return;
     void run(async () => {
-      await api(`${base()}/chat`, { text, locale: ui.lang, requestId: crypto.randomUUID() });
+      await api(`${base()}/chat`, { text, locale: 'en', requestId: crypto.randomUUID() });
       ui.draft = '';
       ui.draftScenario = '';
       ui.eventId = null;
@@ -594,9 +598,6 @@ main.addEventListener('submit', event => {
   }
 });
 
-window.addEventListener('storage', event => {
-  if (event.key === LANGUAGE_KEY && ['en', 'zh'].includes(event.newValue)) setLanguage(event.newValue);
-});
 window.addEventListener('pagehide', () => {
   clearInterval(poll);
   stopPlayer();
@@ -605,9 +606,7 @@ window.addEventListener('pagehide', () => {
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  const language = detectLanguage(get(localStorage, LANGUAGE_KEY), navigator.languages);
-  if (language === ui.lang) render();
-  else setLanguage(language);
+  render();
   if (view !== 'intro') poll = setInterval(() => void refresh(), 1400);
 });
 

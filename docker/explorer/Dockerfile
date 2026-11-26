@@ -2,6 +2,7 @@ FROM nousresearch/hermes-agent:v0.22.7
 
 COPY docker/explorer/configure-profile.py /opt/hermes/configure-explorer-profile.py
 COPY docker/hermes/healthcheck.py /opt/hermes/demo-healthcheck.py
+COPY docker/hermes/demo_codex_luna.py /opt/hermes/demo_codex_luna.py
 COPY docker/hermes/demo_skill_scope.py /opt/hermes/demo_skill_scope.py
 COPY docker/explorer/collaboration-tool.py /opt/demo-explorer/collaboration-tool.py
 COPY docker/explorer/bind-collaboration-turn.py /opt/demo-explorer/bind-collaboration-turn.py

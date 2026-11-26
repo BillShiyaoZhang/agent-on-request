@@ -14,7 +14,6 @@ import { messages as refinementMessages, patterns as refinementPatterns } from '
 import { messages as ontologyMessages, patterns as ontologyPatterns } from './locales/ontology.js';
 import { messages as recoveryMessages, patterns as recoveryPatterns } from './locales/recovery.js';
 
-export const LANGUAGE_KEY = 'agent-on-request.language';
 const messages = { ...commonMessages, ...appMessages, ...configMessages, ...stateMessages, ...hierarchyAppMessages, ...hierarchyConditionsMessages, ...hierarchyBobMessages, ...hierarchyModelMessages, ...experienceParticipantMessages, ...experienceOperatorMessages, ...experienceUnderstandingMessages, ...experienceResearchMessages, ...refinementMessages, ...ontologyMessages, ...recoveryMessages };
 const reverse = new Map();
 for (const [en, zh] of Object.entries(messages)) if (!reverse.has(zh)) reverse.set(zh, en);
@@ -30,19 +29,11 @@ function compileTemplate(source, target) {
   return { expression: new RegExp(expression), names, target, weight: source.replace(/\{\w+\}/g, '').length };
 }
 const templates = [...commonPatterns, ...appPatterns, ...configPatterns, ...statePatterns, ...hierarchyAppPatterns, ...hierarchyConditionsPatterns, ...hierarchyBobPatterns, ...hierarchyModelPatterns, ...experienceParticipantPatterns, ...experienceOperatorPatterns, ...experienceUnderstandingPatterns, ...experienceResearchPatterns, ...refinementPatterns, ...ontologyPatterns, ...recoveryPatterns];
+const han = /\p{Script=Han}/u;
 const compiled = {
   zh: templates.map(([en, zh]) => compileTemplate(en, zh)).sort((a, b) => b.weight - a.weight),
   en: templates.map(([en, zh]) => compileTemplate(zh, en)).sort((a, b) => b.weight - a.weight)
 };
-
-export function detectLanguage(saved, languages = []) {
-  if (saved === 'zh' || saved === 'en') return saved;
-  for (const language of languages) {
-    const code = String(language).toLowerCase().split('-')[0];
-    if (code === 'zh' || code === 'en') return code;
-  }
-  return 'zh';
-}
 
 // Translate presentation strings only. Unknown content (including custom data
 // and provider responses) stays verbatim; translations never enter API payloads.
@@ -73,41 +64,41 @@ export function translateText(value, language, depth = 0) {
   return text;
 }
 
-export function initLanguageSwitcher() {
-  const button = document.getElementById('language-toggle');
-  const buttonHome = button.parentElement;
-  let saved;
-  try { saved = localStorage.getItem(LANGUAGE_KEY); } catch { /* The switch still works without storage. */ }
-  let language = detectLanguage(saved, navigator.languages || [navigator.language]);
-  const texts = new WeakMap(), attributes = new WeakMap();
+export function displayText(value, language) {
+  const text = translateText(value, language);
+  if (language !== 'en' || !han.test(text)) return text;
+  const divider = text.indexOf(' / ');
+  if (divider >= 0) {
+    const first = text.slice(0, divider);
+    const second = text.slice(divider + 3);
+    if (han.test(first) && !han.test(second) && /[a-z]/i.test(second)) return second;
+  }
+  const name = text.match(/^\p{Script=Han}+ \(([a-z][a-z .’'-]+)\)$/iu);
+  return name ? name[1] : text;
+}
+
+export function initEnglishPresentation() {
   const excluded = 'script,style,pre,code,textarea,input,[contenteditable],[data-i18n-ignore],[data-config-diff] td:not([colspan]),[data-model-diff] td:not([colspan]),[data-config-profile] option,[data-conditions-bundle] option';
   const translatedAttributes = ['aria-label', 'aria-description', 'aria-valuetext', 'placeholder', 'title', 'alt', 'data-label'];
 
   function localizeText(node) {
     const parent = node.parentElement;
     if (!parent || parent.closest(excluded)) return;
-    let record = texts.get(node);
-    if (!record || node.data !== record.rendered) record = { source: node.data };
+    const translated = translateText(node.data, 'en');
+    if (node.data === translated) return;
     // An option without a value uses its label as submitted data. Freeze its
     // original value before changing the visible label.
     const option = parent.closest('option');
     if (option && !option.hasAttribute('value')) option.setAttribute('value', option.value);
-    record.rendered = translateText(record.source, language);
-    texts.set(node, record);
-    if (node.data !== record.rendered) node.data = record.rendered;
+    node.data = translated;
   }
   function localizeAttributes(element) {
     if (element.closest('script,style,[data-i18n-ignore]')) return;
-    let records = attributes.get(element);
-    if (!records) { records = new Map(); attributes.set(element, records); }
     for (const name of translatedAttributes) {
       if (!element.hasAttribute(name)) continue;
       const value = element.getAttribute(name);
-      let record = records.get(name);
-      if (!record || value !== record.rendered) record = { source: value };
-      record.rendered = translateText(record.source, language);
-      records.set(name, record);
-      if (value !== record.rendered) element.setAttribute(name, record.rendered);
+      const translated = translateText(value, 'en');
+      if (value !== translated) element.setAttribute(name, translated);
     }
   }
   function localize(root) {
@@ -122,39 +113,13 @@ export function initLanguageSwitcher() {
       else localizeAttributes(node);
     }
   }
-  function updateButton() {
-    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
-    button.textContent = language === 'zh' ? 'English' : '中文';
-    button.setAttribute('aria-label', language === 'zh' ? '切换到英文' : 'Switch to Chinese');
-    button.setAttribute('title', language === 'zh' ? '切换到英文' : 'Switch to Chinese');
-    button.setAttribute('lang', language === 'zh' ? 'en' : 'zh-CN');
-  }
-  function placeButton() {
-    // Keep the same single switch accessible while a modal makes the page inert.
-    const dialog = document.querySelector('dialog[open]');
-    const host = dialog?.querySelector('.dialog-header') || buttonHome;
-    if (button.parentElement !== host) host.insertBefore(button, dialog ? host.lastElementChild : host.firstChild);
-  }
   const observer = new MutationObserver(changes => {
     for (const change of changes) {
       if (change.type === 'childList') change.addedNodes.forEach(localize);
       else if (change.type === 'characterData') localizeText(change.target);
       else localizeAttributes(change.target);
     }
-    placeButton();
   });
-  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...translatedAttributes, 'open'] });
-  updateButton(); localize(document.body);
-  button.addEventListener('click', () => {
-    language = language === 'zh' ? 'en' : 'zh';
-    try { localStorage.setItem(LANGUAGE_KEY, language); } catch { /* In-memory language selection remains available. */ }
-    updateButton(); localize(document.body);
-    document.dispatchEvent(new CustomEvent('languagechange', { detail: { language } }));
-  });
-  // A second open tab follows the selected preference without reloading.
-  window.addEventListener('storage', event => {
-    if (event.key !== LANGUAGE_KEY || !['en', 'zh'].includes(event.newValue) || event.newValue === language) return;
-    language = event.newValue; updateButton(); localize(document.body);
-  });
-  return { getLanguage: () => language };
+  observer.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: translatedAttributes });
+  localize(document.body);
 }

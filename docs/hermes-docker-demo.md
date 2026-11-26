@@ -24,6 +24,17 @@ docker compose exec -T demo cat /app/.data/demo-hermes/operator-pin
 
 Alice 和 Bob 各有独立的 profile 数据卷、gateway 密钥、KG namespace、工作台凭证、私有通信网络和出网网络。每个 KG 工作台与对应 Hermes provider 使用相同的 profile 和 Neo4j namespace。演示容器经各自的私有网络访问两端 gateway，并在自身回环上运行 agent-comm 的两个签名对等端口。管理网页端口发布到宿主回环。首次构建需要下载镜像、Go 依赖、KG-plugin 的锁定 Python 依赖并构建其原生网页。
 
+## Optional Codex Luna fallback
+
+Keep the MiniMax key in `.env`. Sign in to the Codex CLI with ChatGPT using file-backed credentials, then run the launcher with Node.js 26.
+
+```sh
+node scripts/start-codex-luna.mjs --check
+node scripts/start-codex-luna.mjs
+```
+
+MiniMax M3.1 Flash stays the default. Hermes offers GPT-6 Luna as a selectable model and uses it as the first fallback. The launcher checks expiry and mounts the current Codex access token into the four Hermes containers. The refresh token stays with Codex CLI. After renewing the local Codex sign-in, run `node scripts/start-codex-luna.mjs --force-recreate` between demos to remount the renewed token. Use the standard Compose command to start without this overlay.
+
 ## 原生管理界面
 
 从演示控制台的原生管理入口打开对应角色的页面。KG 工作台的链接携带该角色的本机认证信息，页面连接后即可使用图谱和本体管理。复制这些链接时应保留在本机操作员环境中。

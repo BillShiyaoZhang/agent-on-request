@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { hermesModelRoute } from '../src/hermes-model-choice.mjs';
 import { createHermesResearchClient, RESEARCH_TOOL_NAMES } from '../src/hermes-research-client.mjs';
 
 const endpoints = {
@@ -52,10 +53,32 @@ test('native run supports multi-step Hermes output without treating it as an exe
   assert.deepEqual(result, { runId: 'run_research', status: 'completed', output: completed.output });
   const admitted = calls.find(({ options }) => options.method === 'POST');
   assert.equal(admitted.options.headers['Idempotency-Key'], input.requestId);
-  assert.equal(JSON.parse(admitted.options.body).input, input.input);
+  assert.deepEqual(JSON.parse(admitted.options.body), { input: input.input,
+    author: { id: 'bot:agent-on-request:research', name: 'Research collaboration', is_bot: true } });
   assert(!JSON.stringify(admitted.options.body).includes('alice-fixture'));
   assert(!Object.hasOwn(result, 'receipt'));
   assert.deepEqual(client.active(), []);
+});
+
+test('native selection requests Luna and checks available terminal model metadata', async () => {
+  const route = hermesModelRoute('codex-luna');
+  const served = { provider: 'custom:codex-luna', model: 'gpt-6-luna' };
+  for (const runtime of [undefined, { provider: '', model: '' }, { ...served, api_key: 'hidden', base_url: 'https://hidden.example' },
+    { provider: 'minimax-cn', model: 'MiniMax-M3.1-Flash' }]) {
+    const { client, calls } = fixture((_route, options) => options.method === 'POST'
+      ? Response.json({ run_id: 'run_research' }, { status: 202 }) : Response.json({ ...completed, runtime }));
+    const running = client.run({ ...input, modelId: 'codex-luna' });
+    if (runtime?.model === 'MiniMax-M3.1-Flash') {
+      await assert.rejects(running, { code: 'HERMES_MODEL_MISMATCH' });
+    } else {
+      assert.deepEqual((await running).runtime, runtime?.model ? served : undefined);
+    }
+    const admission = calls.find(({ options }) => options.method === 'POST');
+    assert.equal(admission.options.headers.Authorization, 'Bearer alice-fixture');
+    assert.deepEqual(JSON.parse(admission.options.body), { input: input.input,
+      author: { id: 'bot:agent-on-request:research', name: 'Research collaboration', is_bot: true }, ...route });
+    assert.deepEqual(client.active(), []);
+  }
 });
 
 test('native run accepts a ten-minute bound and default without extending readiness or waiting', async t => {
@@ -127,14 +150,17 @@ test('lost admission after a process restart reuses the exact durable request an
     if (route.endsWith('/stop')) { stopped = true; return Response.json({ stopped: true }); }
     return Response.json({ run_id: 'run_original', status: stopped ? 'cancelled' : 'running' });
   };
-  const original = { ...input, instructions: 'Use only scoped tools and actual receipts.' };
+  const original = { ...input, instructions: 'Use only scoped tools and actual receipts.', modelId: 'codex-luna' };
   const oldProcess = createHermesResearchClient({ endpoints, fetchImpl, pollIntervalMs: 5 });
   await assert.rejects(oldProcess.run(original), { code: 'HERMES_RUN_UNSETTLED' });
+  await assert.rejects(oldProcess.reconcile({ ...original, modelId: undefined }), { code: 'HERMES_RUN_UNSETTLED' });
+  assert.equal(posts.length, 1, 'Recovery must not drop the original model choice.');
   const restartedProcess = createHermesResearchClient({ endpoints, fetchImpl, pollIntervalMs: 5 });
   assert.deepEqual(await restartedProcess.reconcile({ ...original, runId: null }), { settled: true, runId: 'run_original' });
   assert.equal(createdRuns, 1);
   assert.equal(posts.length, 2);
   assert.equal(posts[0].key, original.requestId);
+  assert.equal(JSON.parse(posts[0].body).model, 'gpt-6-luna');
   assert.deepEqual(posts[1], posts[0]);
   assert.deepEqual(restartedProcess.active(), []);
 });

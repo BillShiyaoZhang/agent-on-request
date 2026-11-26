@@ -217,3 +217,15 @@ node scripts/research-restart-acceptance.mjs --restart-qa-app
 该脚本仅允许本机 `14327` 端口，显式重启隔离的 `agent-on-request-research-qa` 项目中的 `demo` 服务，保留持久数据；检查长期规则与已交付回执仍在、已用单次许可不被新任务复用，以及下一位观众没有之前的授权。本次实际应用重启验收已于 `2026-11-05T22:17:59.346Z` 通过，使用 2.0.2 种子，报告为 `artifacts/research-restart-acceptance/report.json`。
 
 全部人物、材料、实验值、研究观察、会议和预约服务均为虚构数据。当前示例采用固定会议周和模拟场地，不执行真实预订、付款或研究参与者同意管理。模型、KG、Hermes 或通信失败会保留真实暂停／未完成状态，不切换成伪造成功。
+
+## Record an audience replay
+
+Set `REPLAY_ADMIN_PIN` in the local environment for the running Docker demo. Run one scenario with Node 26 and give it a new output path.
+
+```sh
+node scripts/capture-live-research-replay.mjs schedule /tmp/shared-availability.json
+node scripts/capture-live-research-replay.mjs select_presentation /tmp/shared-presentation.json --approve-demo
+node scripts/capture-live-research-replay.mjs prepare_discussion /tmp/discussion-summary.json --approve-demo
+```
+
+The recorder uses the same English prompt and chat route as the exhibit. It opens and closes a fresh synthetic workspace for each run. The approval flag permits the exact ontology excerpt requested in the presentation rehearsal. In the discussion rehearsal it permits Alice's follow-up request, Bob's summary, and the reviewed two-person booking. The recorder writes a public replay after it verifies the completed result in the initiating chat and checks both owners’ receipts. Review that output before copying it to `demo/replays/`. Set `REPLAY_MODEL=codex-luna` to select Luna on a deployment started with the Codex option. Use `DEMO_URL` for a different loopback listener or `REPLAY_MAX_MS` to adjust the time budget.
