@@ -6,6 +6,7 @@ import { createHermesDemoClient } from '../src/hermes-demo-client.mjs';
 import { createAgentCommDirect } from '../src/agent-comm-direct.mjs';
 import { createKGClient } from '../src/kg-client.mjs';
 import { createHermesResearchClient } from '../src/hermes-research-client.mjs';
+import { createHermesChatClient } from '../src/hermes-chat-client.mjs';
 import { createResearchKGClient } from '../src/research-kg-client.mjs';
 import { existsSync } from 'node:fs';
 
@@ -20,6 +21,18 @@ try {
   await loadDemoEnvironment({ root, migrate: !useHermes });
   const endpoints = { alice: { url: process.env.DEMO_HERMES_ALICE_URL, apiKey: process.env.DEMO_HERMES_ALICE_KEY },
     bob: { url: process.env.DEMO_HERMES_BOB_URL, apiKey: process.env.DEMO_HERMES_BOB_KEY } };
+  const chatEndpoints = Object.fromEntries(['alice', 'bob'].map(role => [role, {
+    url: process.env[`DEMO_HERMES_CHAT_${role.toUpperCase()}_URL`], apiKey: process.env[`DEMO_HERMES_CHAT_${role.toUpperCase()}_KEY`]
+  }]));
+  let researchChatNative;
+  if (Object.values(chatEndpoints).some(config => config.url || config.apiKey)) {
+    const profileAddress = config => config.url ? new URL(config.url).origin + new URL(config.url).pathname.replace(/\/$/, '').replace(/\/v1$/, '') : null;
+    if (Object.values(chatEndpoints).some(chat => Object.values(endpoints).some(research => research.url &&
+      (profileAddress(research) === profileAddress(chat) || research.apiKey && research.apiKey === chat.apiKey)))) {
+      throw new Error('Native chat endpoints must be distinct from the two protected research profiles.');
+    }
+    researchChatNative = createHermesChatClient({ endpoints: chatEndpoints });
+  }
   const hermesOptions = researchNative ? { researchNative: createHermesResearchClient({ endpoints }),
     researchAgentTokens: { Alice: process.env.DEMO_KG_ALICE_SERVICE_TOKEN, Bob: process.env.DEMO_KG_BOB_SERVICE_TOKEN } } : useHermes ? {
     hermes: createHermesDemoClient({ endpoints: {
@@ -48,7 +61,7 @@ try {
     url: process.env['DEMO_KG_' + role.toUpperCase() + '_URL'], token: process.env['DEMO_KG_' + role.toUpperCase() + '_SERVICE_TOKEN']
   }])) }) : undefined;
   app = await createDemoServer({ host: '127.0.0.1', port: Number(process.env.DEMO_PORT || 4327),
-    directory: path.join(root, '.data', workspace), openControls: true, ...hermesOptions, knowledge, researchKnowledge, researchPeerTransport, nativeInterfaces,
+    directory: path.join(root, '.data', workspace), openControls: true, ...hermesOptions, researchChatNative, knowledge, researchKnowledge, researchPeerTransport, nativeInterfaces,
     minimaxApiKey: '', environmentApiKey: useHermes ? '' : process.env.MINIMAX_TOKEN_PLAN_KEY ?? '' });
   const address = await app.listen();
   console.log(`Demo ready: http://127.0.0.1:${address.port}`);

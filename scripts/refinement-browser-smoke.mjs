@@ -30,7 +30,7 @@ try {
   const open = async selector => { const node = await reveal(page.locator(selector)); if (!await node.evaluate(node => node.open)) await node.locator(':scope > summary').click(); };
   const nav = async view => { await page.locator('[data-view="' + view + '"]').click(); await page.locator('#' + view + '-view').waitFor(); };
   const snapshot = async name => { await page.evaluate(() => window.scrollTo(0, 0)); await page.screenshot({ path: resolve(artifacts, name + '.png'), fullPage: true }); };
-  await page.goto(url);
+  await page.goto(new URL('/calendar', url).href);
   await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
   await snapshot('conditions-default');
   await open('[data-conditions-disclosure="composition"]');

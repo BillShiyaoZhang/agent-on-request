@@ -34,7 +34,7 @@ try {
   const fill = async (locator, value) => { await reveal(locator); await locator.fill(value); };
   const validateConditions = async () => { const pending = post('/api/conditions/resolve'); await conditionAction('validate').click(); const response = await pending; assert.equal(response.status(), 200); const value = await response.json(); await page.waitForFunction(() => !document.querySelector('[data-conditions-action="validate"]').disabled); return value; };
   const snapshot = async name => { await page.screenshot({ path: resolve(artifacts, name + '.png'), fullPage: true }); };
-  await page.goto(url); await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
+  await page.goto(new URL('/calendar', url).href); await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
 
   await nav('config'); await configField('objective').waitFor({ state: 'attached' });
   await fill(configField('objective'), 'Review a fictional design with Alice.');

@@ -30,7 +30,7 @@ try {
   const modelField = path => page.locator('[data-model-path="' + path + '"]');
   const nav = async view => { await page.locator('[data-view="' + view + '"]').click(); await page.locator('#' + view + '-view').waitFor(); if (view === 'config') await field('persona').waitFor({ state: 'attached' }); if (view === 'models') await modelField('agents.Alice.model').waitFor(); };
   const login = async () => { await page.locator('#admin-open').click(); await page.locator('#admin-pin').fill(pin); const logged = response('/api/admin/login'); await page.locator('#admin-login-form button[type="submit"]').click(); const value = await (await logged).json(); await page.locator('#admin-dialog').waitFor({ state: 'hidden' }); return value.token; };
-  await page.goto(url);
+  await page.goto(new URL('/calendar', url).href);
   await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
   const addNode = conditionAction('add-row').filter({ has: page.locator('xpath=self::*[@data-path="kg.nodes"]') });
   await reveal(addNode); await addNode.click(); await addNode.click();

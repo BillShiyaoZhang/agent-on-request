@@ -28,7 +28,7 @@ function runPayload(input, instructions) {
   return body;
 }
 
-function endpoint(config, role) {
+export function resolveHermesEndpoint(config, role) {
   const url = typeof config?.url === 'string' ? URL.parse(config.url) : null;
   const profile = url?.pathname.replace(/\/$/, '').replace(/\/v1$/, '');
   invariant(url && ['http:', 'https:'].includes(url.protocol) && ['127.0.0.1', '[::1]'].includes(url.hostname)
@@ -44,7 +44,7 @@ function endpoint(config, role) {
 export function createHermesResearchClient({ endpoints, timeoutMs = 600_000, pollIntervalMs = 250, fetchImpl = fetch } = {}) {
   invariant(validTimeout(timeoutMs) && Number.isSafeInteger(pollIntervalMs) && pollIntervalMs > 0 && pollIntervalMs <= 5_000,
     'HERMES_CONFIGURATION', 'Use a bounded native run timeout and polling interval.', 503);
-  const configured = Object.fromEntries(['alice', 'bob'].map(role => [role, endpoint(endpoints?.[role], role)]));
+  const configured = Object.fromEntries(['alice', 'bob'].map(role => [role, resolveHermesEndpoint(endpoints?.[role], role)]));
   invariant(configured.alice.port !== configured.bob.port && configured.alice.key !== configured.bob.key,
     'HERMES_CONFIGURATION', 'Research agents require separate Hermes ports and keys.', 503);
   const active = new Map();

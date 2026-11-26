@@ -240,7 +240,7 @@ export class ResearchEngine {
     this.projectionRuns.set(w.id, run);
     run.finally(() => this.projectionRuns.delete(w.id)).catch(() => {});
   }
-  async create() {
+  async create({ audienceExperience = false } = {}) {
     const id = randomUUID(); const tokens = Object.fromEntries(ROLE_NAMES.map(role => [role, randomBytes(32).toString('base64url')]));
     const profiles = {};
     for (const role of ROLE_NAMES) {
@@ -252,7 +252,7 @@ export class ResearchEngine {
     const keys = Object.fromEntries(ROLE_NAMES.map(role => {
       const pair = generateKeyPairSync('ed25519'); return [role, { private: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }), public: pair.publicKey.export({ type: 'spki', format: 'pem' }) }];
     }));
-    const w = { schemaVersion: 1, id, projectId: `collaboration:${id}`, createdAt: new Date().toISOString(),
+    const w = { schemaVersion: 1, id, projectId: `collaboration:${id}`, createdAt: new Date().toISOString(), ...(audienceExperience ? { audienceExperience } : {}),
       ownerHashes: Object.fromEntries(ROLE_NAMES.map(role => [role, digest(tokens[role])])), keys, profiles,
       conference: researchConference(), seedManifests: Object.fromEntries(ROLE_NAMES.map(role => [role, researchWorkspaceManifest(role)])),
       tasks: [], artifacts: [], messages: [], reservations: [], authorizationProjection: [], policyCandidates: { Alice: [], Bob: [] }, events: [], activity: [] };
@@ -267,12 +267,15 @@ export class ResearchEngine {
   }
   authorize(id, token) {
     const w = this.get(id); const role = ROLE_NAMES.find(name => w.ownerHashes[name] === digest(token ?? ''));
-    requireThat(role, 'RESEARCH_OWNER_AUTH', 'Open this workspace with its owner credential.', 401); return { w, role };
+    requireThat(role && !(w.audienceExperience && w.endedAt), 'RESEARCH_OWNER_AUTH', 'Open this workspace with its active owner credential.', 401); return { w, role };
   }
   async claimOwner(id, role) {
     requireThat(ROLE_NAMES.includes(role), 'RESEARCH_ROLE', 'Choose an owner.');
     const w = this.get(id); const token = randomBytes(32).toString('base64url');
-    await this.lock(w, async () => { w.ownerHashes[role] = digest(token); await this.save(w); }); return { token, owner: role, workspaceId: id };
+    await this.lock(w, async () => {
+      requireThat(!w.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
+      w.ownerHashes[role] = digest(token); await this.save(w);
+    }); return { token, owner: role, workspaceId: id };
   }
   catalog() {
     return { tasks: TASKS, nativeAvailable: Boolean(this.nativeClient), profiles: Object.fromEntries(ROLE_NAMES.map(role => {
@@ -305,16 +308,18 @@ export class ResearchEngine {
   }
   async start(id, input = {}, initiator = 'Alice') {
     const w = this.get(id); const type = input.type; const mode = input.mode ?? 'controlled';
+    const locale = input.locale;
     requireThat(TASKS.includes(type) || type === 'research_work', 'RESEARCH_TASK_TYPE', 'Choose a supported collaboration task.');
     requireThat(['controlled', 'native'].includes(mode) && (mode !== 'native' || this.nativeClient), 'RESEARCH_MODE', 'Native Hermes is not configured.', 409);
     requireThat(!w.endedAt, 'RESEARCH_ENDED', 'Start a new identity to begin another experience.', 409);
+    requireThat(locale === undefined || ['zh', 'en'].includes(locale), 'RESEARCH_LANGUAGE', 'Choose Simplified Chinese or English.');
     const command = input.command ?? (type === 'research_work' ? input.goal : defaultResearchCommand(type));
     requireThat(typeof command === 'string' && command.trim().length > 0 && command.length <= 4000, 'RESEARCH_COMMAND', 'Provide a bounded owner command.');
     if (mode === 'native') for (const role of type === 'research_work' ? [initiator] : ROLE_NAMES) if (this.blockedRoles.has(role)) await this.recoverRole(role);
     if (type === 'research_work') requireThat(mode === 'native' && typeof input.goal === 'string' && input.goal.trim().length > 0 && input.goal.length <= 4000, 'RESEARCH_GOAL', 'A native research task needs a bounded owner goal.');
     const t = await this.lock(w, async () => {
       requireThat(!w.tasks.some(item => ['running', 'needs_owner'].includes(item.status)), 'RESEARCH_BUSY', 'Finish or pause the current task first.', 409);
-      const t = { id: randomUUID(), type, mode, initiator, ownerGoal: command.trim(), status: 'running', createdAt: new Date().toISOString(), durationMinutes: 30,
+      const t = { id: randomUUID(), type, mode, initiator, ownerGoal: command.trim(), ...(locale ? { locale } : {}), status: 'running', createdAt: new Date().toISOString(), durationMinutes: 30,
         ontology: Object.fromEntries(ROLE_NAMES.map(role => [role, this.workingOntology(w, role, type)])),
         proposals: [], mappings: [], checkpoints: {}, wakeRoles: { Alice: initiator === 'Alice', Bob: initiator === 'Bob' }, runCounts: { Alice: 0, Bob: 0 },
         result: null, error: null, input: { scheduleTask: w.tasks.findLast(x => x.type === 'schedule' && x.result)?.id ?? null,
@@ -819,7 +824,7 @@ export class ResearchEngine {
       for (const [role, assignment] of this.assignments) if (assignment.workspaceId === w.id) {
         assignment.retired = true; this.controllers.get(assignment.assignmentId)?.abort('workspace_ended');
       }
-      w.endedAt = new Date().toISOString(); await this.save(w);
+      w.endedAt ??= new Date().toISOString(); await this.save(w);
     });
     return this.view(w, 'Alice');
   }
@@ -993,7 +998,8 @@ export class ResearchEngine {
 const toolGuidance = ' Start with task_status and load one relevant local skill. sourceResources lists exact own source references; working-ontology and capabilities are available for actual peer exchange. Prefer knowledge_search with the relevant ids and hops:0. Received messages, artifacts and checkpoints are already persisted; use knowledge_record only when new domain facts are needed for the requested task, with property types from ontology_describe. Use peer_request kinds ontology, capabilities, availability, report_interests, research_material or agenda_review as needed. The peer knows only received content. Reuse knowledge actually received earlier in this audience; do not repeat an ontology review unless this task needs a new one. Public program source IDs and actual proposal IDs are valid artifact references. An agenda should cite actual received information from the collaborator. Saving a draft does not share it: peer_request only asks for cooperation and never gives the peer access to your private draft. Use authorized peer_send if actual draft review is needed. In discussion preparation focus on the requested material, agenda and final owner decision, instead of redoing prior ontology work. For alignment_propose supply mappings [{source,target,relation}]; relations include exact, close, related, narrower, broader, conditional, disjoint. Both current ontologies must actually be exchanged first. Local reason/condition notes stay local; the outgoing proposal quotes shared definitions and its bound task scope. alignment_accept requires proposalId and decision accept or reject. Do not look for preloaded mappingCandidates. Sharing resource references uses authorization_check/request with the same action, fields and recipient that execution will use. After an owner narrows permission use approvedIntent.fields exactly. If an operation already has a receipt, inspect it instead of resending. Stop when the task is completed, partial or cancelled.';
 const reservationGuidance = t.type === 'prepare_discussion' ? ' Goal: jointly prepare a useful discussion, exchange only needed approved material, and arrange a suitable venue. Reuse the verified meeting and presentation in relatedResults. This task is discussion preparation and owner authorization; do not start a new ontology-mapping exercise or repeat the presentation selection. Read previously received definitions if needed to interpret material, then proceed with the actual received content. Alice is the submitting organizer. The reservation artifact uses text fields title, day, time, attendees and agenda; attendees is the participant count as text, not a list of names. Select actual values from the received discussion plan and available venues. Preparing a draft does not book it. Request a separate owner decision on the final complete form before reservation_submit.' : t.type === 'schedule' ? ' Goal: arrange 30 minutes for an academic discussion using actual exchanged availability.' : t.type === 'select_presentation' ? ' Goal: select a presentation that meets both independently researched interests, based on actual exchanges and reviewed semantic correspondences. Exchange report-interests with its local recordType, and review a correspondence between the actual presentation record types as well as topical relationships. A topical relationship alone does not establish the identity of an activity. The public program contains no personal relevance labels.' : '';
       const input = `Continue task ${t.id} in workspace ${w.id}. Use task_status to retrieve checkpoint and actual state.${t.initiator === role && t.ownerGoal ? ` Authenticated owner request: ${t.ownerGoal}` : ''}`;
-      const effectiveInstructions = instructions + ownWork + toolGuidance + reservationGuidance;
+      const language = t.locale ? ` Write owner-facing explanations in ${t.locale === 'zh' ? 'Simplified Chinese' : 'English'}, unless your owner requests another language.` : '';
+      const effectiveInstructions = instructions + ownWork + toolGuidance + reservationGuidance + language;
       t.nativeRuns ??= {}; t.nativeRuns[role] = { assignmentId, requestId: `research-${assignmentId}`, input, instructions: effectiveInstructions,
         runId: null, status: 'submitted', startedAt: new Date().toISOString() };
       await this.save(w);

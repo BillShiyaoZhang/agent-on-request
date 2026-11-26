@@ -43,7 +43,7 @@ try {
     const confirmed = postResponse('/api/sessions/' + (await credentials()).id + '/actions'); await participantAction('confirm').click(); const result = await confirmed; assert.equal(result.status(), 200); await page.waitForFunction(() => !document.querySelector('[data-participant-action="confirm"]')); return preview;
   }
 
-  await page.goto(url);
+  await page.goto(new URL('/calendar', url).href);
   await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 900 });

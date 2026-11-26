@@ -58,7 +58,7 @@ async function saveKey({ enter = false } = {}) {
   return { value, submitted: result.request().postDataJSON() };
 }
 try {
-  await page.goto(demoUrl);
+  await page.goto(new URL('/calendar', demoUrl).href);
   await page.locator('#admin-open').click(); await page.locator('#admin-pin').fill(pin);
   const logged = response('/api/admin/login'); await page.locator('#admin-login-form button[type="submit"]').click(); token = (await (await logged).json()).token;
   await page.locator('#admin-dialog').waitFor({ state: 'hidden' });

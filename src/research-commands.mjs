@@ -34,5 +34,5 @@ export function resolveResearchCommand(input, { nativeAvailable = false } = {}) 
       '请选择「约讨论」「选报告」或「筹备讨论」来说明任务；自由研究指令需要 Native Hermes。 / Choose a scenario to clarify the task; open research commands need Native Hermes.', 422);
   }
   requireThat(type !== 'research_work' || mode === 'native', 'RESEARCH_MODE', 'Private research work needs Native Hermes.', 409);
-  return { type, mode, command, ...(type === 'research_work' ? { goal: command } : {}) };
+  return { type, mode, command, ...(input.locale === undefined ? {} : { locale: input.locale }), ...(type === 'research_work' ? { goal: command } : {}) };
 }

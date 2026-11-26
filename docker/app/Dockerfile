@@ -14,6 +14,7 @@ COPY public/ public/
 COPY profiles/ profiles/
 COPY workspaces/ workspaces/
 COPY demo/environment/ demo/environment/
+COPY demo/replays/ demo/replays/
 COPY scripts/demo.mjs scripts/demo.mjs
 COPY docker/app/start.mjs docker/app/start.mjs
 RUN install -d -o node -g node -m 0700 /app/.data

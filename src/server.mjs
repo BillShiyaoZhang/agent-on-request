@@ -1,8 +1,9 @@
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readFile } from 'node:fs/promises';
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { link, mkdir, open, readFile, unlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { createRuntimeManager } from './runtime-manager.mjs';
 import { ResearchStore } from './research-store.mjs';
 import { ProfileStore } from './profile-store.mjs';
@@ -16,6 +17,8 @@ import { ModelStore, DEFAULT_MODEL_CONFIG } from './model-store.mjs';
 import { probeModel } from './model-provider.mjs';
 import { ResearchEngine } from './research-engine.mjs';
 import { resolveResearchCommand } from './research-commands.mjs';
+import { researchAudienceState } from './research-audience.mjs';
+import { loadResearchReplays } from './research-replay.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const digest = text => createHash('sha256').update(String(text)).digest();
@@ -34,13 +37,31 @@ function json(res, data, status = 200) {
   res.end(JSON.stringify(data));
 }
 
+async function localOperatorPin(directory) {
+  const pinFile = path.join(directory, 'operator-pin');
+  const read = async () => {
+    const file = await open(pinFile, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try { return (await file.readFile('utf8')).trim(); } finally { await file.close(); }
+  };
+  try { return await read(); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const temporary = path.join(directory, `.operator-pin-${randomUUID()}`);
+  await writeFile(temporary, randomBytes(12).toString('base64url') + '\n', { mode: 0o600, flag: 'wx' });
+  try { await link(temporary, pinFile); }
+  catch (error) { if (error.code !== 'EEXIST') throw error; }
+  finally { await unlink(temporary); }
+  return read();
+}
+
 export async function createDemoServer(options = {}) {
   const host = options.host ?? process.env.HOST ?? '127.0.0.1';
   const port = Number(options.port ?? process.env.PORT ?? 4317);
   const openControls = options.openControls === true;
   requireThat(!openControls || ['127.0.0.1', '::1', 'localhost'].includes(host), 'OPEN_CONTROLS_HOST', 'Direct demo controls require a localhost listener.');
   const directory = options.directory ?? path.join(root, '.data');
-  const adminPin = options.adminPin ?? process.env.AGENT_DEMO_ADMIN_PIN ?? randomBytes(5).toString('hex');
+  const adminPin = options.adminPin ?? (process.env.AGENT_DEMO_ADMIN_PIN || (openControls && options.persist !== false
+    ? await localOperatorPin(directory) : randomBytes(5).toString('hex')));
   requireThat(typeof adminPin === 'string' && adminPin.length >= 6 && adminPin.length <= 128, 'PIN_CONFIG', '管理员 PIN 需要 6–128 个字符。');
   // The event application always runs both Agents on this computer. Remote adapters are library fixtures only.
   const runtime = options.runtime ?? createRuntimeManager({ ...options, bobUrl: '' });
@@ -70,7 +91,15 @@ export async function createDemoServer(options = {}) {
   const collaboration = new ResearchEngine({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false,
     nativeClient: options.researchNative, knowledge: options.researchKnowledge, agentTokens: options.researchAgentTokens,
     peerTransport: options.researchPeerTransport });
-  try { await collaboration.init(); } catch (error) { await engine.close(); await collaboration.close(); throw error; }
+  let researchChat;
+  try {
+    await collaboration.init();
+    if (options.researchChatNative) {
+      const { createResearchChat } = await import('./research-chat.mjs');
+      researchChat = createResearchChat({ directory: path.join(directory, 'collaboration'), persist: options.persist !== false, nativeClient: options.researchChatNative });
+      await researchChat.init();
+    }
+  } catch (error) { await Promise.allSettled([engine.close(), collaboration.close(), researchChat?.close()]); throw error; }
   const adminTokens = new Map();
   const loginAttempts = new Map();
   const creations = new Map();
@@ -78,15 +107,16 @@ export async function createDemoServer(options = {}) {
   let closing = false;
   let shutdownPromise;
   let modelUpdates = Promise.resolve();
+  let replays;
   const probes = new Set();
 
-  function requireAdmin(req) {
-    if (openControls) return 'local-demo-open-controls';
+  function requireOperator(req) {
     const token = bearer(req); const expires = adminTokens.get(token);
     if (expires && expires <= Date.now()) adminTokens.delete(token);
     requireThat(expires > Date.now(), 'ADMIN_AUTH', 'Sign in through the researcher window.', 401);
     return token;
   }
+  function requireAdmin(req) { return openControls ? 'local-demo-open-controls' : requireOperator(req); }
   function participant(req, id) {
     if (openControls) return engine.get(id);
     if (adminTokens.get(bearer(req)) > Date.now()) return engine.get(id);
@@ -111,26 +141,69 @@ export async function createDemoServer(options = {}) {
       if (req.method !== 'GET' && req.headers.origin) {
         requireThat(new URL(req.headers.origin).host === req.headers.host, 'ORIGIN', 'The request origin does not match.', 403);
       }
-      if (route === '/api/research/catalog' && req.method === 'GET') return json(res, collaboration.catalog());
-      if (route === '/api/research/workspaces' && req.method === 'POST') {
+      if (route === '/api/research/catalog' && req.method === 'GET') return json(res, { ...collaboration.catalog(), chatAvailable: Boolean(researchChat) });
+      const replayRoute = /^\/api\/research\/replays(?:\/([a-z0-9-]+))?$/.exec(route);
+      if (replayRoute && req.method === 'GET') {
+        const recordings = await (replays ??= loadResearchReplays());
+        if (!replayRoute[1]) return json(res, recordings.map(({ frames, ...record }) => ({ ...record, frameCount: frames.length })));
+        const replay = recordings.find(record => record.id === replayRoute[1]);
+        requireThat(replay, 'REPLAY_NOT_FOUND', 'The recorded demonstration does not exist.', 404);
+        return json(res, replay);
+      }
+      if (['/api/research/workspaces', '/api/experience/workspaces'].includes(route) && req.method === 'POST') {
         limit(creations, `research:${req.socket.remoteAddress}`, 30, 60_000, 'CREATE_LIMIT');
-        await body(req); return json(res, await collaboration.create(), 201);
+        await body(req); return json(res, await collaboration.create({ audienceExperience: route === '/api/experience/workspaces' }), 201);
       }
       if (route === '/api/research/agent-context' && req.method === 'GET') return json(res, collaboration.agentContext(bearer(req)));
       if (route === '/api/research/agent-tools' && req.method === 'POST') return json(res, await collaboration.agentTool(bearer(req), await body(req)));
-      const researchOwnerClaim = /^\/api\/admin\/research\/workspaces\/([a-f0-9-]{36})\/claim\/Bob$/.exec(route);
-      if (researchOwnerClaim && req.method === 'POST') { requireAdmin(req); await body(req); return json(res, await collaboration.claimOwner(researchOwnerClaim[1], 'Bob')); }
-      const researchWorkspace = /^\/api\/research\/workspaces\/([a-f0-9-]{36})(?:\/(tasks|commands|policies|revoke|query|decisions|end|research-task|policy-candidates)(?:\/([A-Za-z0-9_:-]+))?(?:\/(resume|decision))?)?$/.exec(route);
+      const exhibitOwnerClaim = /^\/api\/experience\/workspaces\/([a-f0-9-]{36})\/bob$/.exec(route);
+      const researchOwnerClaim = exhibitOwnerClaim ?? /^\/api\/admin\/research\/workspaces\/([a-f0-9-]{36})\/claim\/Bob$/.exec(route);
+      if (researchOwnerClaim && req.method === 'POST') {
+        if (exhibitOwnerClaim) requireOperator(req); else requireAdmin(req);
+        const w = collaboration.get(researchOwnerClaim[1]);
+        if (w.audienceExperience && !exhibitOwnerClaim) requireOperator(req);
+        requireThat(!exhibitOwnerClaim || w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
+        await body(req); return json(res, await collaboration.claimOwner(w.id, 'Bob'));
+      }
+      const researchWorkspace = /^\/api\/research\/workspaces\/([a-f0-9-]{36})(?:\/(tasks|commands|policies|revoke|query|decisions|end|research-task|policy-candidates|audience|chat)(?:\/([A-Za-z0-9_:-]+))?(?:\/(resume|decision))?)?$/.exec(route);
       if (researchWorkspace) {
         const { w, role } = collaboration.authorize(researchWorkspace[1], bearer(req));
         const section = researchWorkspace[2], recordId = researchWorkspace[3];
         if (!section && req.method === 'GET') return json(res, collaboration.view(w, role));
+        if (section === 'audience' && !recordId && req.method === 'GET') {
+          requireThat(w.audienceExperience, 'RESEARCH_NOT_FOUND', 'The audience experience does not exist.', 404);
+          const peer = role === 'Alice' ? 'Bob' : 'Alice';
+          const peerState = { profile: w.profiles[peer], authorizations: collaboration.ledger(w, peer).list() };
+          const state = researchAudienceState(collaboration.view(w, role), peerState, { endedAt: w.endedAt });
+          if (researchChat?.inventory) {
+            await Promise.all(Object.keys(state.agents).map(async agentRole => {
+              if (agentRole === role || w.profiles[agentRole].synthetic) state.agents[agentRole].hermes = await researchChat.inventory(agentRole);
+            }));
+          }
+          return json(res, state);
+        }
+        if (section === 'chat' && !recordId && req.method === 'GET') {
+          return json(res, researchChat?.view(w.id, role) ?? { available: false, messages: [], status: 'idle' });
+        }
+        if (section === 'chat' && !recordId && req.method === 'POST') {
+          requireThat(researchChat, 'RESEARCH_CHAT_UNAVAILABLE', 'Native Hermes chat is not configured.', 409);
+          const input = await body(req);
+          requireThat(!w.endedAt, 'RESEARCH_ENDED', 'This experience has ended.', 409);
+          const received = w.messages.filter(message => message.to === role && message.receipt?.status === 'received');
+          return json(res, await researchChat.send(w.id, role, input, { scope: { profile: w.profiles[role], received } }), 202);
+        }
         if (section === 'commands' && !recordId && req.method === 'POST') {
           requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Send shared collaboration commands to Alice.', 403);
           const input = resolveResearchCommand(await body(req), { nativeAvailable: Boolean(options.researchNative) });
           await collaboration.start(w.id, input, role); return json(res, collaboration.view(w, role), 201);
         }
-        if (section === 'end' && req.method === 'POST') { requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Alice ends this shared experience.', 403); await body(req); return json(res, await collaboration.end(w.id)); }
+        if (section === 'end' && req.method === 'POST') {
+          requireThat(role === 'Alice', 'RESEARCH_OWNER_ROLE', 'Alice ends this shared experience.', 403);
+          await body(req);
+          const state = await collaboration.end(w.id);
+          await researchChat?.end(w.id);
+          return json(res, state);
+        }
         if (section === 'research-task' && req.method === 'POST') { const input = await body(req); await collaboration.start(w.id, { type: 'research_work', mode: 'native', goal: input.goal }, role); return json(res, collaboration.view(w, role), 201); }
         if (section === 'policy-candidates' && recordId && researchWorkspace[4] === 'decision' && req.method === 'POST') return json(res, await collaboration.decidePolicy(w.id, role, recordId, await body(req)));
         if (section === 'tasks' && req.method === 'POST' && !recordId) {
@@ -156,7 +229,7 @@ export async function createDemoServer(options = {}) {
             ? 'Planning in two local Hermes profiles with direct agent-comm delivery.' : 'Configured model planning; the session controller still enforces permissions.' },
           { id: 'replay', label: 'Replay', available: true, description: 'A synthetic reference trace; no messages or research records.' }
         ], live: status.live, openControls, consentVersion: 'research-v2', runtime: status,
-          collaboration: { url: '/research.html', nativeAvailable: Boolean(options.researchNative) },
+          collaboration: { url: '/research.html', audienceUrl: '/demo', nativeAvailable: Boolean(options.researchNative), chatAvailable: Boolean(researchChat) },
           ...(knowledge ? { knowledge: { provider: 'kg-plugin', persistent: true } } : {}) });
       }
       if (route === '/api/conditions/catalog' && req.method === 'GET') return json(res, { ...conditionCatalog(profiles.template), templateRevision: profiles.templateRevision });
@@ -283,7 +356,9 @@ export async function createDemoServer(options = {}) {
       }
       if (route.startsWith('/api/')) throw new AppError('NOT_FOUND', 'The API route does not exist.', 404);
       requireThat(req.method === 'GET' || req.method === 'HEAD', 'METHOD', 'The request method is not supported.', 405);
-      const relative = route === '/' ? 'index.html' : route === '/console' || route === '/console/' ? 'console.html' : decodeURIComponent(route.slice(1));
+      const cleanRoute = route !== '/' ? route.replace(/\/$/, '') : route;
+      const pages = { '/': 'experience.html', '/demo': 'experience.html', '/demo/bob': 'experience.html', '/console': 'console.html', '/calendar': 'index.html' };
+      const relative = pages[cleanRoute] ?? decodeURIComponent(route.slice(1));
       requireThat(/^[A-Za-z0-9_./-]+$/.test(relative) && !relative.split('/').includes('..') && !relative.startsWith('.'), 'NOT_FOUND', 'The file does not exist.', 404);
       const filename = path.join(root, 'public', relative);
       const type = MIME[path.extname(filename)]; requireThat(type, 'NOT_FOUND', 'The file does not exist.', 404);
@@ -307,7 +382,10 @@ export async function createDemoServer(options = {}) {
     async listen() { await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve); }); return server.address(); },
     close() { return shutdownPromise ??= (async () => { closing = true; clearInterval(cleanup); for (const probe of probes) probe.abort('service_closing');
       server.closeAllConnections(); const serverClosed = new Promise(resolve => server.close(resolve));
-      await collaboration.close(); await serverClosed; await engine.close(); })(); }
+      const results = await Promise.allSettled([collaboration.close(), researchChat?.close(), serverClosed, engine.close()]);
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+    })(); }
   };
 }
 

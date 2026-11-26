@@ -39,7 +39,7 @@ async function preview(stage, choice) {
   await act('confirm').waitFor();
 }
 try {
-  await page.goto('http://127.0.0.1:' + address.port);
+  await page.goto('http://127.0.0.1:' + address.port + '/calendar');
   await page.waitForFunction(() => !document.querySelector('[data-participant-action="start"]')?.disabled);
   assert.equal(await language(), 'zh-CN');
   await waitText('h1', '你的智能体');

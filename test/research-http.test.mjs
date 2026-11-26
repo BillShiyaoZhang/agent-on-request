@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDemoServer } from '../src/server.mjs';
+import { researchAudienceState } from '../src/research-audience.mjs';
 
 async function fixture(t, options = {}) {
   const app = await createDemoServer({ port: 0, host: '127.0.0.1', adminPin: 'research-http-test-pin', persist: false, minimaxApiKey: '', ...options });
@@ -15,6 +16,48 @@ async function fixture(t, options = {}) {
   return { app, call };
 }
 const approvalInput = (request, decision = 'allow', fields) => ({ decision, expectedRevision: request.revision, expectedPayloadHash: request.payloadHash, ...(fields ? { fields } : {}) });
+
+test('audience projection keeps Bob authority and private facts behind the owner boundary, and uses verified receipts', async t => {
+  const { app, call } = await fixture(t, { openControls: true });
+  const created = await call('/api/experience/workspaces', null, {});
+  assert.equal(created.status, 201);
+  const { workspaceId, token: alice } = created.data;
+  const root = `/api/research/workspaces/${workspaceId}`;
+  const observer = `${root}/audience`;
+  const claim = `/api/experience/workspaces/${workspaceId}/bob`;
+  assert.equal((await call(observer)).status, 401);
+  assert.equal((await call(claim, alice, {})).status, 401);
+  assert.equal((await call(`/api/admin/research/workspaces/${workspaceId}/claim/Bob`, null, {})).status, 401);
+  const operator = (await call('/api/admin/login', null, { pin: 'research-http-test-pin' })).data.token;
+  const bob = (await call(claim, operator, {})).data.token;
+  const bobOwner = (await call(observer, bob)).data;
+  const aliceOwner = (await call(observer, alice)).data;
+  const privateStudy = bobOwner.agents.Bob.knowledge.nodes.find(node => node.id === 'bob:observation');
+  const projectedStudy = aliceOwner.agents.Bob.knowledge.nodes.find(node => node.id === privateStudy.id);
+  assert.equal(projectedStudy.sample, true);
+  assert.equal(projectedStudy.properties, undefined);
+  assert.equal(projectedStudy.source, undefined);
+  assert.equal(aliceOwner.ownerState.owner, 'Alice');
+  assert.ok(bobOwner.agents.Bob.skills.some(skill => skill.id === 'synthesize-findings'));
+  assert.ok(aliceOwner.agents.Alice.skills.some(skill => skill.id === 'semantic-review'));
+  assert.ok(!aliceOwner.agents.Alice.skills.some(skill => skill.id === 'synthesize-findings'));
+  assert.equal((await call(`${root}/tasks`, alice, { type: 'schedule' })).status, 201);
+  const live = (await call(observer, alice)).data;
+  const delivered = live.timeline.find(event => event.from === 'Bob' && event.receipt);
+  assert.equal(delivered.receipt.status, 'received');
+  assert.ok(live.agents.Alice.knowledge.nodes.some(node => node.id === delivered.graphNodeId && node.received));
+  const w = app.collaboration.get(workspaceId);
+  const ownerState = app.collaboration.view(w, 'Alice');
+  ownerState.messages.find(message => message.id === delivered.graphNodeId).receipt.payloadHash = 'bad hash';
+  const damaged = researchAudienceState(ownerState, app.collaboration.view(w, 'Bob'), { replay: true });
+  assert.equal(damaged.ownerState, undefined);
+  assert.ok(!damaged.agents.Alice.knowledge.nodes.some(node => node.id === delivered.graphNodeId));
+  assert.ok(!damaged.timeline.some(event => event.graphNodeId === delivered.graphNodeId));
+  assert.equal((await call(`${root}/end`, alice, {})).status, 200);
+  assert.equal((await call(observer, alice)).status, 401);
+  assert.equal((await call(observer, bob)).status, 401);
+  assert.equal((await call(claim, operator, {})).status, 409);
+});
 
 test('research HTTP separates owner authority, operator access, peer knowledge and exact approvals', async t => {
   const { app, call } = await fixture(t);

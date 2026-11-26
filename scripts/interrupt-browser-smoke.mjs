@@ -30,7 +30,7 @@ const credentials = () => page.evaluate(() => JSON.parse(sessionStorage.getItem(
 const pending = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('agent-on-request.pending')));
 const passed = [];
 try {
-  await page.goto('http://127.0.0.1:' + address.port);
+  await page.goto('http://127.0.0.1:' + address.port + '/calendar');
   for (const mode of ['end', 'stop_sharing', 'end_unknown']) {
     const interrupt = mode === 'stop_sharing' ? mode : 'end';
     heldSignal = deferred();

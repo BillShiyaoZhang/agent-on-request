@@ -6,9 +6,15 @@
 docker compose up -d --build --wait
 ```
 
-观众打开[演示首页](http://127.0.0.1:4327/)，先浏览架构，再选择 **Live**、审阅本体对齐并批准空闲时间。补充周四后，操作员在[控制台](http://127.0.0.1:4327/console)代 Bob 主人审阅简报，可以只允许主题或拒绝简报。观众在总结页查看结果和协作记录。操作员也可以在控制台检查两个 Agent Comm 端点和编辑新一轮的初始状态。
+观众从[演示说明](http://127.0.0.1:4327/)进入，选择真实运行回放，或在[演示页](http://127.0.0.1:4327/demo)选择现场任务、向 Alice 发消息。每个角色的对话、本体、图谱、已配置 skills 和授权可随时查看。「筹备讨论」中，操作员点击 **Bob 主人视角**，查看并批准、收窄或拒绝当前请求。等接收回执后，演示才会在接收方图谱中显示收到的资料。结束演示后回到说明页，下一位观众从独立工作区开始。
 
-Compose 运行两个 Hermes gateway、双方 KG-plugin 原生工作台、Neo4j 和演示容器。Alice 和 Bob 的 Live 推理使用各自 Hermes profile 中配置的模型，初始设置为 `MiniMax-M3.1-Flash`（MiniMax 中国区）。Compose 把根目录 `.env` 的模型密钥作为 secret 交给两个 Hermes 容器。两端分别生成和保存本地 gateway 密钥，共享 MiniMax 账户额度。Live 会把各端用于规划的虚构数据发到模型供应商。
+Compose 为 Alice、Bob 分别运行协作 Hermes 和自由对话 Hermes，并启动双方 KG-plugin 工作台、Neo4j 和演示应用。模型初始设置为 `MiniMax-M3.1-Flash`（MiniMax 中国区）。Compose 从 `.env` 读取模型密钥作为 secret，各 Hermes 生成独立的 gateway 密钥。自由对话按场次和角色保存上下文，可使用各自配置的日常工具；跨角色发送和正式预约由协作服务、主人授权和回执核验。现场运行会把用于任务的虚构数据发送给模型供应商。
+
+首次进入 Bob 主人视角时需要操作员 PIN。可在本机 `.env` 设置 `AGENT_DEMO_ADMIN_PIN`。使用默认 Docker 配置时，演示数据卷会生成一个持久 PIN，可用下列命令在自己的终端读取。
+
+```sh
+docker compose exec -T demo cat /app/.data/demo-hermes/operator-pin
+```
 
 Alice 和 Bob 各有独立的 profile 数据卷、gateway 密钥、KG namespace、工作台凭证、私有通信网络和出网网络。每个 KG 工作台与对应 Hermes provider 使用相同的 profile 和 Neo4j namespace。演示容器经各自的私有网络访问两端 gateway，并在自身回环上运行 agent-comm 的两个签名对等端口。管理网页端口发布到宿主回环。首次构建需要下载镜像、Go 依赖、KG-plugin 的锁定 Python 依赖并构建其原生网页。
 
@@ -18,8 +24,10 @@ Alice 和 Bob 各有独立的 profile 数据卷、gateway 密钥、KG namespace�
 
 | 入口 | 默认本机端口 | 管理内容 |
 | --- | --- | --- |
-| 观众演示 | 4327 | Alice 操作、协作进展、结果和实际回执 |
-| 演示控制台 | 4327 的 `/console` | 轮次、Agent Comm、Bob 授权审批、恢复和研究回顾 |
+| 演示说明 | 4327 的 `/` | 总览、进入现场演示、观看回放 |
+| 观众演示 | 4327 的 `/demo` | Alice 对话、实时协作、双方知识与实际回执 |
+| Bob 主人视角 | 从 `/demo` 打开 | 同一场对话中的 Bob 聊天与授权审批 |
+| 演示控制台 | 4327 的 `/console` | 原生管理入口、Agent Comm、原日程演示的审批和研究回顾 |
 | Alice KG-plugin | 8765 | Alice 的初始知识、日历与实际收到的信息 |
 | Bob KG-plugin | 8766 | Bob 的初始知识、可用时间、简报与实际收到的信息 |
 | Alice Hermes Dashboard | 9119 | Alice 的模型、技能、工具、profile 和会话 |
@@ -28,6 +36,8 @@ Alice 和 Bob 各有独立的 profile 数据卷、gateway 密钥、KG namespace�
 首次启动会在缺少演示初始记录时写入虚构数据。之后在 KG-plugin 原生工作台更正初始记录，或在 Hermes 原生技能页面编辑、停用技能，下一轮演示会读取这些记录与技能。已经开始的轮次使用自己的已持久化初始化快照。预览不会把信息写入对端 KG；接收端确认后的精确字段和回执才会进入本轮接收记录。总结页从同一份 KG 轮次快照读取结果与协作过程。
 
 KG 保存本场业务快照和已确认回执。观众的可选研究记录开关控制研究回顾与导出，KG 的业务持久化独立于该开关。所有示例数据均为虚构。
+
+发布的回放位于 `demo/replays/`，包含实际 Hermes 运行、种子版本、事件和交付证明。播放支持逐步查看、暂停和拖动；「现场试试」会打开任务提示。角色的研究技能和本体来自各自的 `workspaces/<role>/`，自由对话技能和工具清单来自实际运行的 Hermes。修改种子后，更新该角色的 manifest 并更新 Docker 服务，以供下一场使用。
 
 ## 管理
 

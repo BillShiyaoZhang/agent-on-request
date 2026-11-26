@@ -14,6 +14,17 @@ x-hermes: &hermes
       uid: '0'
       mode: 0400
 
+x-explorer: &explorer
+  image: agent-on-request/hermes-demo-explorer:0.22.7
+  build:
+    context: .
+    dockerfile: docker/explorer/Dockerfile
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  secrets:
+    - minimax_cn_api_key
+
 services:
   neo4j:
     image: neo4j:5.26-community
@@ -148,6 +159,32 @@ services:
       retries: 30
       start_period: 15s
 
+  explore-alice:
+    <<: *explorer
+    environment:
+      DEMO_HERMES_ROLE: Alice
+    networks:
+      alice_explore_link:
+      alice_explore_egress:
+        gw_priority: 1
+    volumes:
+      - alice_explore_profile:/opt/data
+      - alice_explore_auth:/run/demo-gateway-auth
+      - ./workspaces/alice:/workspace/seed:ro
+
+  explore-bob:
+    <<: *explorer
+    environment:
+      DEMO_HERMES_ROLE: Bob
+    networks:
+      bob_explore_link:
+      bob_explore_egress:
+        gw_priority: 1
+    volumes:
+      - bob_explore_profile:/opt/data
+      - bob_explore_auth:/run/demo-gateway-auth
+      - ./workspaces/bob:/workspace/seed:ro
+
   demo:
     image: agent-on-request/hermes-demo-app:local
     build:
@@ -161,9 +198,12 @@ services:
     security_opt:
       - no-new-privileges:true
     environment:
+      AGENT_DEMO_ADMIN_PIN: ${AGENT_DEMO_ADMIN_PIN:-}
       DEMO_HERMES_ALICE_URL: http://127.0.0.1:8643
       HERMES_RESEARCH_ENABLED: ${HERMES_RESEARCH_ENABLED:-1}
       DEMO_HERMES_BOB_URL: http://127.0.0.1:8644
+      DEMO_HERMES_CHAT_ALICE_URL: http://127.0.0.1:8645
+      DEMO_HERMES_CHAT_BOB_URL: http://127.0.0.1:8646
       DEMO_KG_ALICE_URL: http://hermes-alice:8765
       DEMO_KG_BOB_URL: http://hermes-bob:8765
       DEMO_KG_ALICE_PUBLIC_URL: http://127.0.0.1:${DEMO_ALICE_KG_PORT:-8765}/?view=graph
@@ -179,6 +219,10 @@ services:
         condition: service_healthy
       kg-bob:
         condition: service_healthy
+      explore-alice:
+        condition: service_healthy
+      explore-bob:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${DEMO_DOCKER_PORT:-4327}:4328"
     networks:
@@ -189,10 +233,16 @@ services:
         interface_name: eth1
       bob_link:
         interface_name: eth2
+      alice_explore_link:
+        interface_name: eth3
+      bob_explore_link:
+        interface_name: eth4
     volumes:
       - demo_data:/app/.data
       - alice_gateway_auth:/run/demo-gateway-auth/alice:ro
       - bob_gateway_auth:/run/demo-gateway-auth/bob:ro
+      - alice_explore_auth:/run/demo-gateway-auth/explore-alice:ro
+      - bob_explore_auth:/run/demo-gateway-auth/explore-bob:ro
       - ./workspaces/alice:/app/workspaces/alice:ro
       - ./workspaces/bob:/app/workspaces/bob:ro
     healthcheck:
@@ -208,6 +258,12 @@ networks:
     internal: true
   bob_link:
     internal: true
+  alice_explore_link:
+    internal: true
+  bob_explore_link:
+    internal: true
+  alice_explore_egress:
+  bob_explore_egress:
   alice_egress:
   bob_egress:
   graph_link:
@@ -218,6 +274,10 @@ volumes:
   bob_profile:
   alice_gateway_auth:
   bob_gateway_auth:
+  alice_explore_profile:
+  bob_explore_profile:
+  alice_explore_auth:
+  bob_explore_auth:
   demo_data:
   graph_data:
 

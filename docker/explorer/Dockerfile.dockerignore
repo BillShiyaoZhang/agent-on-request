@@ -1,0 +1,6 @@
+**
+!docker/
+!docker/explorer/
+!docker/explorer/**
+!docker/hermes/
+!docker/hermes/healthcheck.py

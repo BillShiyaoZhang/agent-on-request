@@ -111,7 +111,7 @@ async function applyConfig() {
   return value;
 }
 try {
-  await page.goto(url); await start();
+  await page.goto(new URL('/calendar', url).href); await start();
   const exact = await preview('initial', 'free');
   await page.screenshot({ path: resolve(artifacts, 'participant.png'), fullPage: true });
   // The server processes this request; its response is deliberately lost.

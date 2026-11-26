@@ -15,6 +15,8 @@
 !demo/
 !demo/environment/
 !demo/environment/**
+!demo/replays/
+!demo/replays/**
 !scripts/
 !scripts/demo.mjs
 !docker/

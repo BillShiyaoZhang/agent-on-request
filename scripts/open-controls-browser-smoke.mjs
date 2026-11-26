@@ -85,7 +85,7 @@ try {
       if (new URL(req.url()).pathname === '/api/admin/login') loginRequests.push(req.method());
     });
     try {
-      await audience.goto(url);
+      await audience.goto(new URL('/calendar', url).href);
       await step(audience, 'intro').waitFor();
       assert.equal(await audience.locator('[data-platform-url]').innerText(), 'https://agent-collaboration-platform.example');
       assert.equal(await audience.locator('#console-view, #admin-open, #conditions-view').count(), 0);

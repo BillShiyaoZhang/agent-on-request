@@ -55,7 +55,7 @@ try {
   assert.deepEqual(await structuredValue.locator('.muted').allTextContents(), ['Empty list', 'Empty list']);
   assert.equal(await page.locator('[data-alice-received] > dl > dd > span[data-i18n-ignore]').textContent(), 'Plain <topic> & no mutation');
   checked.push('Nested confirmed objects and lists are readable, safely escaped and collapsed by default; literal strings, false and empty lists retain their values');
-  await page.goto('http://127.0.0.1:' + address.port);
+  await page.goto('http://127.0.0.1:' + address.port + '/calendar');
   await page.locator('#admin-open').click();
   await page.locator('#admin-pin').waitFor();
   assert.equal(await page.locator('#admin-dialog-body details[open]').count(), 0);

@@ -100,7 +100,7 @@ async function assertCleanParticipant() {
 }
 async function end() { await act('end').click(); await page.locator('#end-confirm').click(); await act('fresh').waitFor(); }
 try {
-  await page.goto(url); await start(true);
+  await page.goto(new URL('/calendar', url).href); await start(true);
   assert.equal(await page.locator('input[name="prediction-answer"]').count(), 0, 'Questions appear only after a task outcome.');
   const initialCredentials = await credentials(), initial = await state();
   const premature = await page.request.post(url + '/api/sessions/' + initialCredentials.id + '/actions', { headers: { Authorization: 'Bearer ' + initialCredentials.token }, data: { action: 'answer_prediction', answer: 'approved_snapshot', expectedVersion: initial.session.version, requestId: randomUUID() } });
